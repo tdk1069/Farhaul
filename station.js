@@ -21,6 +21,19 @@ function nextHop() {
 }
 function setDest(k) { G.dest = k; hopKey = ''; save(); net.look(k); }
 
+let sellKey = '', sellVal = null;
+/* The nearest station advanced enough to sell a ship, preferring ones this ship can reach: { s, d, jumps }, jumps 0 if out of reach. */
+function seller(tl) {
+  const me = here(), R = ship().range, k = [me.k, tl, R].join('|'); if (k === sellKey) return sellVal;
+  sellKey = k; sellVal = null; let first = null;
+  for (const r of [20, 45, 90]) {
+    const L = near(me, r).filter(s => s.tech >= tl).map(s => ({ s, d: dist(me, s), jumps: 0 })).sort((a, b) => a.d - b.d); first ||= L[0];
+    for (const o of L.slice(0, 3)) { const p = route(me, o.s, R); if (p) return sellVal = { ...o, jumps: p.length - 1 }; }
+    if (L.length > 2) break;
+  }
+  return sellVal = first;
+}
+
 const UI = { tab: 'home', open: -1, yard: null, sheet: null };
 const TABS = [['home', 'Station'], ['market', 'Market'], ['work', 'Work'], ['chart', 'Chart'], ['yard', 'Yard']];
 
@@ -97,6 +110,11 @@ function workTab(s) {
 }
 const offers = () => contractsAt(here(), G.day, rankOf(G.kills), ship().hold).filter(c => !G.taken.includes(c.id));
 
+function soldAt(S, s) {
+  const o = seller(S.tl), t = `<p class="dim">Needs a station of tech ${S.tl} or better. ${esc(s.name)} is tech ${s.tech}.</p>`; if (!o) return t;
+  const way = `${o.d.toFixed(1)} ly, ${o.jumps ? `${o.jumps} jump${o.jumps > 1 ? 's' : ''}` : 'out of reach for this ship'}`;
+  return t + `<p>Nearest: <b>${esc(o.s.name)}</b>, tech ${o.s.tech}. <span class="dim">${way}</span></p><div class="wide"><button data-a="course" data-v="${o.s.k}" ${o.jumps && G.dest !== o.s.k ? '' : 'disabled'}>${G.dest === o.s.k ? 'Course is set' : 'Set course'}</button></div>`;
+}
 function yardTab(s) {
   const L = LASERS[G.eq.laser + 1], Sd = SHIELDS[G.eq.shield + 1], ltl = [0, 1, 5, 8][G.eq.laser + 1];
   const btn = (id, cost, tl) => s.tech < (tl || 0) ? `<span class="dim sm">Needs tech ${tl}</span>` : `<button data-a="equip" data-v="${id}" ${G.cr < cost ? 'disabled' : ''}>${cr(cost)}</button>`;
@@ -104,7 +122,7 @@ function yardTab(s) {
   const st = (n, k, u) => `<div>${n}<b>${Y[k]}${u}</b><div class="bar"><i style="width:${Y[k] / mx(k) * 100}%"></i></div></div>`;
   return `<div class="two" style="grid-template-columns:52px 1fr 52px;align-items:center;text-align:center"><button data-a="ship" data-v="-1" aria-label="Previous ship">‹</button><div><h3 style="margin:0;font-size:24px">${S.n}</h3><span class="dim sm">${v === G.ship ? 'Your ship' : cr(S.cost)}, ${Object.keys(SHIPS).indexOf(v) + 1} of ${all.length}</span></div><button data-a="ship" data-v="1" aria-label="Next ship">›</button></div>
   <p style="margin-top:10px">${S.blurb}</p><div class="facts">${st('Hold', 'hold', ' t')}${st('Speed', 'speed', '')}${st('Shield', 'shield', '')}${st('Hull', 'hull', '')}${st('Jump range', 'range', ' ly')}${st('Agility', 'turn', '')}${st('Missiles', 'miss', '')}</div><p class="dim sm">Figures include the equipment you have fitted.</p>
-  ${v === G.ship ? '' : av ? `<div class="wide"><button class="go" data-a="buyship" data-v="${v}" ${G.cr < pay ? 'disabled' : ''}>${pay > 0 ? 'Trade up for ' + cr(pay) : 'Trade down, get ' + cr(-pay)}</button><p class="dim sm">Includes ${cr(trade)} for your ${cur.n}. Your equipment moves across.</p></div>` : `<p class="dim">Needs a station of tech ${S.tl} or better. ${esc(s.name)} is tech ${s.tech}.</p>`}
+  ${v === G.ship ? '' : av ? `<div class="wide"><button class="go" data-a="buyship" data-v="${v}" ${G.cr < pay ? 'disabled' : ''}>${pay > 0 ? 'Trade up for ' + cr(pay) : 'Trade down, get ' + cr(-pay)}</button><p class="dim sm">Includes ${cr(trade)} for your ${cur.n}. Your equipment moves across.</p></div>` : soldAt(S, s)}
   <h3>Equipment</h3>
   <div class="row"><div><b>${L ? L.n : LASERS[G.eq.laser].n}</b><p>${L ? 'Replaces your ' + LASERS[G.eq.laser].n.toLowerCase() + '. Hits harder.' : 'The best there is. Fitted.'}</p></div>${L ? btn('laser', L.cost, ltl) : ''}</div>
   <div class="row"><div><b>${Sd ? Sd.n : SHIELDS[G.eq.shield].n}</b><p>${Sd ? `${Math.round(Sd.m / SHIELDS[G.eq.shield].m * 100 - 100)}% stronger than what you have.` : 'The best there is. Fitted.'}</p></div>${Sd ? btn('shield', Sd.cost, Sd.tl) : ''}</div>
@@ -184,7 +202,7 @@ function chartInfo() {
   if (s !== me) { const p = route(me, s, ship().range); ok = !!p; way = p ? `${d.toFixed(1)} ly, ${p.length - 1} jump${p.length > 2 ? 's' : ''}` : `${d.toFixed(1)} ly, out of reach for this ship`; }
   const best = s === me ? [] : GOODS.map((g, i) => { const p = price(me, i, G.day), o = sellPrice(s, i, G.day + 2); return { i, v: g.bad || !p || !o || (!stockOf(me, i, G.day) && !G.hold[i]) ? 0 : o - p }; }).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 3), ev = eventAt(s, G.day);
   $('cinfo').innerHTML = `<h2>${esc(s.name)}</h2><p class="dim">${s === me ? 'You are here' : way}</p>${net.found(s.k)}
-  <div class="facts" style="grid-template-columns:repeat(3,1fr);margin:10px auto"><div>Economy<b>${ECON[s.econ]}</b></div><div>Government<b>${GOV[s.gov].n}</b></div><div>Pirate risk<b class="${s.danger > .5 ? 'hot' : ''}">${DANGER(s.danger)}</b></div></div>
+  <div class="facts" style="grid-template-columns:repeat(2,1fr);margin:10px auto"><div>Economy<b>${ECON[s.econ]}</b></div><div>Tech level<b>${s.tech}<span class="dim sm"> of 12</span></b></div><div>Government<b>${GOV[s.gov].n}</b></div><div>Pirate risk<b class="${s.danger > .5 ? 'hot' : ''}">${DANGER(s.danger)}</b></div></div>
   <p class="sm">${best.length ? 'Carry from ' + esc(me.name) + ': ' + best.map(b => `${GOODS[b.i].n.toLowerCase()} <span class="mint">+${b.v}</span>`).join(', ') + '.' : s === me ? esc(s.text) : 'Nothing sold at ' + esc(me.name) + ' makes a profit there.'}${ev ? ` <span class="mint">${ev.t}</span>` : ''}</p>
   ${s === me ? '' : `<div class="wide" style="margin-top:12px"><button class="go" style="min-height:50px" data-a="dest" ${ok ? '' : 'disabled'}>${G.dest === s.k ? 'Course is set' : 'Set course'}</button></div>`}`;
 }
