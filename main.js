@@ -10,7 +10,7 @@ function fresh() {
   const g = {
     v: 1, cr: 150, ship: 'wren', hold: GOODS.map(() => 0), paid: GOODS.map(() => 0), stock: [], haul: [], taken: [],
     eq: { laser: 0, shield: 0, hold: 0, scoop: 0, prospect: 0, fuelc: 0, dock: 0, pod: 0, ecm: 0 }, missiles: 3, fuel: 7, hull: 90,
-    sys: '0,0', day: 1, kills: 0, wanted: 0, jumps: 0, earned: 0, seen: { '0,0': 1 }, dest: null, place: 'dock', taught: 0, opt: { easy: true, invert: false, sound: true }
+    sys: '0,0', day: 1, kills: 0, wanted: 0, jumps: 0, earned: 0, seen: { '0,0': 1 }, dest: null, place: 'dock', taught: 0, opt: { easy: true, invert: false, sound: true, music: true }
   };
   g.stock = GOODS.map((_, i) => stockOf(sysK(g.sys), i, g.day)); return g;
 }
@@ -68,7 +68,7 @@ function die() {
 }
 function toDock() { closeSheet(); setSystem(here()); refreshShip(); UI.tab = 'home'; show('dock'); drawDock(false); save(); }
 function resume() {
-  closeSheet(); Snd.init(); Snd.set(G.opt.sound); setSystem(here()); refreshShip();
+  closeSheet(); Snd.init(); Snd.set(G.opt.sound); Snd.setMusic(G.opt.music); setSystem(here()); refreshShip();
   if (G.place === 'space') {
     if (G.at) { F.pos.fromArray(G.at); F.q.fromArray(G.at, 3); F.enc = { h: 0, b: 1 }; F.speed = 80; F.thr = .6; F.mark = G.haul.find(c => c.kind === 'bounty' && c.to === G.sys) || null; } else { G.stock = GOODS.map((_, i) => stockOf(here(), i, G.day)); G.seen[G.sys] = 1; placeArrival(); }
     F.t = 9; show('space'); setThr(); $('ecm').hidden = !G.eq.ecm; say(`${here().name}. You have control.`);
@@ -80,7 +80,7 @@ const opt = (k, n, t) => `<label class="o"><span>${n}<small>${t}</small></span><
 function sheet(k, d) {
   UI.sheet = k; const inFlight = mode === 'space'; if (inFlight) paused = true;
   const H1 = {
-    settings: () => `<h2>${inFlight ? 'Paused' : 'Settings'}</h2><div>${opt('easy', 'Easy controls', 'Turns instead of rolls, helps you aim and lines you up to dock. Off is classic roll and pitch.')}${opt('invert', 'Flight-stick pitch', 'Drag down to pull the nose up.')}${opt('sound', 'Sound', 'Engines, lasers and music.')}</div>${inFlight ? '<button class="go" data-s="close">Back to the cockpit</button><div class="two"><button data-s="chart">Star chart</button><button data-s="help">How to fly</button></div>' : `<p class="dim sm">The game saves itself in this browser. To move it to another device, copy the save code and paste it there.</p><div class="two"><button data-s="copy">Copy save code</button><button data-s="paste">Load a code</button></div><button data-s="newask">Start again</button><button class="go" data-s="close">Done</button>`}`,
+    settings: () => `<h2>${inFlight ? 'Paused' : 'Settings'}</h2><div>${opt('easy', 'Easy controls', 'Turns instead of rolls, helps you aim and lines you up to dock. Off is classic roll and pitch.')}${opt('invert', 'Flight-stick pitch', 'Drag down to pull the nose up.')}${opt('sound', 'Sound', 'Turns everything on or off.')}${opt('music', 'Music', 'Calm while flying, driving in a fight, and a waltz for docking.')}</div>${inFlight ? '<button class="go" data-s="close">Back to the cockpit</button><div class="two"><button data-s="chart">Star chart</button><button data-s="help">How to fly</button></div>' : `<p class="dim sm">The game saves itself in this browser. To move it to another device, copy the save code and paste it there.</p><div class="two"><button data-s="copy">Copy save code</button><button data-s="paste">Load a code</button></div><button data-s="newask">Start again</button><button class="go" data-s="close">Done</button>`}`,
     help: () => `<h2>How to fly</h2><div style="display:grid;gap:10px;line-height:1.4"><p><b>Steer</b> by dragging anywhere on the left or middle of the screen. The strip on the right is your speed.</p><p><b>Jump</b> takes you to the next star on your course. You arrive a long way out.</p><p><b>Cruise</b> covers the distance and steers you to the target. It cuts out near ships, planets and stations.</p><p><b>Target</b> steps through what is on the scanner. Ships ahead of you are in the top half of the oval; stalks show above or below.</p><p><b>Fire</b> by holding the button. Watch the heat. Missiles follow whatever you have targeted.</p><p><b>Dock</b> hands you to a tug for 10 cr. Or fly through the lit gates into the slot yourself and earn 25.</p></div><button class="go" data-s="close">Got it</button>`,
     paid: () => `<h2>Delivered</h2><div style="display:grid;gap:6px">${d.map(x => `<p>${esc(x)}</p>`).join('')}</div><button class="go" data-s="close">Good</button>`,
     dead: () => d.pod ? `<h2>Ship lost</h2><p>The pod got you out. A patrol towed you to ${esc(here().name)}, where the insurers have found you another ${ship().n}.${d.lost ? ` ${d.lost} t of cargo is gone.` : ''}</p><p class="dim">Your escape pod is spent. Fit another before you leave.</p><button class="go" data-s="pod">Carry on</button>` : `<h2>Ship lost</h2><p>No escape pod was fitted. You can go back to the last station you docked at, as you were before launch.</p><button class="go" data-s="back">Back to the station</button>`,
@@ -99,7 +99,7 @@ const SH = {
   loadcode() { let g = null; try { g = load(decodeURIComponent(escape(atob($('code').value.trim())))); } catch (e) {} if (!g) { toast('That code is not complete. Copy it again.'); return Snd.no(); } G = g; hopKey = ''; resume(); save(); }
 };
 $('sheet').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) SH[b.dataset.s](); });
-$('sheet').addEventListener('change', e => { const k = e.target.dataset.o; if (!k) return; G.opt[k] = e.target.checked; if (k === 'sound') { Snd.init(); Snd.set(G.opt.sound); } save(); });
+$('sheet').addEventListener('change', e => { const k = e.target.dataset.o; if (!k) return; G.opt[k] = e.target.checked; Snd.init(); Snd.set(G.opt.sound); Snd.setMusic(G.opt.music); save(); });
 for (const id of ['dock', 'chart']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled || (id === 'dock' && b.closest('#chart'))) return; Snd.init(); ACT[b.dataset.a](b.dataset.v); if (mode === 'dock') { save(); if (b.dataset.a !== 'tab') drawDock(b.dataset.a !== 'look'); } else if (!$('chart').hidden) { chartInfo(); chartSize(); } });
 
 /* ---------- controls ---------- */
@@ -190,6 +190,13 @@ function resize() {
 addEventListener('resize', resize);
 const tun = new THREE.Scene(); tun.background = new THREE.Color('#eefaf4'); const tCam = new THREE.PerspectiveCamera(80, 1, .1, 400); { const c = new THREE.Mesh(new THREE.CylinderGeometry(3, 9, 200, 40, 1, true), tunnelMat); c.rotation.x = -Math.PI / 2; c.position.z = -96; tun.add(c); }
 
+/* which piece suits the moment */
+function tuneFor(dt) {
+  F.brawl = hostileNear() ? 3 : Math.max(0, (F.brawl || 0) - dt); if (F.brawl) return 'battle';
+  if (F.auto) return 'waltz';
+  const d = F.pos.length(); if (F.hidden || F.cruise || d > 4200) return 'calm';
+  return F.tune === 'waltz' || d < 2600 && F.pos.z > 0 && fwd(F.q, _a).dot(_b.copy(F.pos).normalize()) < -.8 ? 'waltz' : 'calm'; // lining up by hand
+}
 let last = 0, slow = 0, saveT = 0, T0 = 0;
 function step(dt) { // one tick of the world
   F.t += dt; F.srot += dt * .22; station.rotation.z = F.srot;
@@ -203,10 +210,10 @@ function frame(now) {
   if (slow > 90 && lowRes > .55) { lowRes *= .8; slow = 0; resize(); }
   if (document.hidden) return;
   if (mode === 'title') return drawTitle(T0, dt);
-  if (mode === 'dock') { if (!UI.sheet) drawHangar(T0); Snd.engine(0, 0, false); return Snd.music(dt, 'calm'); }
+  if (mode === 'dock') { if (!UI.sheet) drawHangar(T0); Snd.engine(0, 0, false); return Snd.music(Snd.playing === 'waltz' && !Snd.ended ? 'waltz' : 'calm', here().seed); }
   if (mode === 'jump') {
     F.tun += dt; const u = tunnelMat.uniforms; u.t.value = F.tun; u.k.value = clamp(F.tun * 2.5, 0, 1); tCam.aspect = W / H; tCam.rotation.z = F.tun * .5; tCam.fov = 80 + Math.sin(F.tun) * 14; tCam.updateProjectionMatrix(); R3.clear(); R3.render(tun, tCam); hx.clearRect(0, 0, W, H);
-    text(`${here().name}`, W / 2, H * .46, 'center', '#fff', 30, 600); Snd.engine(1, 1, true); if (F.tun > 3.1) arrive(); return;
+    text(`${here().name}`, W / 2, H * .46, 'center', '#fff', 30, 600); Snd.engine(1, 1, true); Snd.music('calm', here().seed); if (F.tun > 3.1) arrive(); return;
   }
   if (!paused) {
     step(dt);
@@ -214,12 +221,12 @@ function frame(now) {
       F.roll += (-F.wy * .16 * (G.opt.easy ? 1 : 0) - F.roll) * Math.min(1, dt * 6); if (msgT > 0 && (msgT -= dt) <= 0) $('msg').innerHTML = ''; lesson();
       if ((saveT += dt) > 8) { saveT = 0; if (!hostileNear()) save(); }
       $('cru').classList.toggle('on', F.cruise); $('dok').classList.toggle('on', !!F.auto); $('jmp').classList.toggle('on', !!F.jump); $('fire').classList.toggle('on', F.fire && !F.over); $('mis').textContent = 'Missile'; $('ecm').style.opacity = F.ecm > 0 ? .4 : 1;
-      Snd.engine(F.speed / ship().speed, clamp((F.cr - 1) / 31, 0, 1), true); Snd.music(dt, F.auto ? 'waltz' : hostileNear() ? null : 'calm');
+      Snd.engine(F.speed / ship().speed, clamp((F.cr - 1) / 31, 0, 1), true); Snd.music(F.tune = tuneFor(dt), F.sys.seed);
     }
     if (mode === 'jump' || mode === 'dock') return;
     planet.children[0].rotation.y += dt * .004; planet.u.tm.value += dt * .004; station.blink.forEach(b => b.visible = F.t % 1.6 < .8);
     stepDust(dt); camTo(F.pos, F.q, F.roll);
-  } else Snd.engine(0, 0, false);
+  } else { Snd.engine(0, 0, false); Snd.music(F.tune || 'calm', F.sys.seed); }
   render(); drawHud();
 }
 addEventListener('visibilitychange', () => { if (document.hidden) { save(); F.fire = false; Snd.set(false); if (mode === 'space' && !UI.sheet && $('chart').hidden) sheet('settings'); } else if (G) Snd.set(G.opt.sound); });
