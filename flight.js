@@ -17,7 +17,7 @@ const hx = $('hud').getContext('2d');
 const F = {
   live: false, sys: null, pos: new V3(), q: new THREE.Quaternion(), speed: 0, thr: .6, wx: 0, wy: 0, wz: 0, sx: 0, sy: 0,
   shield: 0, heat: 0, over: false, cr: 1, cruise: false, t: 0, ents: [], tgt: 'station', fire: false, cd: 0, ecm: 0, hurtT: 0, shake: 0,
-  jump: null, auto: null, enc: { h: 0, b: 0 }, encT: 5, srot: 0, sunDir: new V3(1, 0, 0), sunPos: new V3(), roll: 0, miss: 0, scan: 0, won: [], wonT: 0, hidden: false, voidT: 0
+  jump: null, auto: null, enc: { h: 0, b: 0 }, encT: 5, srot: 0, sunDir: new V3(1, 0, 0), sunPos: new V3(), roll: 0, miss: 0, scan: 0, hidden: false, voidT: 0
 };
 const _a = new V3(), _b = new V3(), _c = new V3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const fwd = (q, o = new V3()) => o.set(0, 0, -1).applyQuaternion(q);
@@ -178,7 +178,7 @@ function hurtEnt(e, dmg, byPlayer) {
     const r0 = rankOf(G.kills); if (e.hostile || e.role !== 'trader') G.kills++;
     let b = e.role === 'pirate' ? 35 + e.tier * 60 + Math.floor(rnd(25)) : e.role === 'alien' ? 900 : e.role === 'mote' ? 40 : 0;
     if (b) { G.cr += b; G.earned += b; say(`${e.name} destroyed. Reward ${b} cr.`); }
-    if (e.contract) { const c = G.haul.find(c => c.id === e.contract); if (c) { c.done = true; G.cr += c.pay; G.earned += c.pay; G.haul = G.haul.filter(x => x !== c); F.won.push(ended(c, c.pay, 'done')); F.wonT = 0; say(`Contract done: ${c.pay.toLocaleString()} cr paid.`); Snd.ok(); } }
+    if (e.contract) { const c = G.haul.find(c => c.id === e.contract); if (c) { c.done = true; G.cr += c.pay; G.earned += c.pay; G.haul = G.haul.filter(x => x !== c); ended(c, c.pay, 'done'); toast(`Contract done: ${c.title}. +${cr(c.pay)}`, 6000, true); Snd.ok(); } }
     const r1 = rankOf(G.kills); if (r1 > r0) setTimeout(() => say(`Promoted: ${RANKS[r1][1]}.`), 1600);
   }
   const n = e.role === 'alien' ? 2 : e.role === 'mote' ? 0 : e.role === 'trader' ? 1 + Math.floor(rnd(4)) : Math.floor(rnd(3));

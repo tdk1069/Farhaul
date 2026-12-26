@@ -26,7 +26,7 @@ function save() {
 /* ---------- messages ---------- */
 let msgT = 0;
 function say(t, warn) { const m = $('msg'); m.innerHTML = ''; const d = document.createElement('div'); d.textContent = t; if (warn) d.style.color = '#ff9a82'; m.append(d); msgT = 3.6; }
-let toastT; function toast(t) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, 2200); }
+let toastT; function toast(t, ms = 2200, fly = false) { const e = $('toast'); e.textContent = t; e.classList.toggle('fly', fly); e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, ms); } // fly: sits below the flight messages
 function flash(c = '#fff', o = 1, t = .7) { const f = $('flash'); f.style.transition = 'none'; f.style.background = c; f.style.opacity = o; f.offsetWidth; f.style.transition = `opacity ${t}s`; f.style.opacity = 0; }
 
 /* ---------- moving between places ---------- */
@@ -40,7 +40,7 @@ function launch() {
 function ended(c, pay, how) { const e = { t: c.title, k: c.kind, to: c.to, pay, how, day: Math.floor(G.day) }; G.log = [e, ...(Array.isArray(G.log) ? G.log : [])].slice(0, 8); return e; }
 function docked(manual) {
   const bonus = manual ? 25 : 0; if (F.auto && !G.eq.dock) G.cr = Math.max(0, G.cr - 10); G.cr += bonus; Snd.dock(); flash('#04100f', 1, 1.2); clearSpace();
-  G.place = 'dock'; G.at = null; const got = F.won.splice(0); // bounties whose box has not been shown yet
+  G.place = 'dock'; G.at = null; const got = [];
   G.haul = G.haul.filter(c => { if (c.kind === 'bounty' || c.to !== G.sys) { if (daysLeft(c) > -20) return true; got.push(ended(c, 0, 'lost')); return false; } const late = daysLeft(c) < 0, pay = Math.round(c.pay * (late ? .4 : 1)); G.cr += pay; G.earned += pay; got.push(ended(c, pay, late ? 'late' : 'done')); return false; });
   if (G.dest === G.sys) G.dest = null;
   UI.tab = 'home'; net.docked(); show('dock'); drawDock(false); save();
@@ -100,10 +100,10 @@ function sheet(k, d) {
 function closeSheet() { $('sheet').hidden = true; UI.sheet = null; paused = false; }
 const SH = {
   close() { closeSheet(); if (mode === 'dock') drawDock(); }, help() { sheet('help'); }, newask() { sheet('newask'); }, paste() { sheet('paste'); }, copy() { sheet('copy'); },
-  chart() { closeSheet(); openChart(); }, pod() { toDock(); }, back() { F.won = []; G = load(dockCopy) || fresh(); toDock(); },
-  newgo() { F.won = []; G = fresh(); mode = 'dock'; hopKey = ''; toDock(); },
+  chart() { closeSheet(); openChart(); }, pod() { toDock(); }, back() { G = load(dockCopy) || fresh(); toDock(); },
+  newgo() { G = fresh(); mode = 'dock'; hopKey = ''; toDock(); },
   docopy() { const i = $('code'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(() => toast('Copied.')).catch(() => toast('Select the text and copy it.')); },
-  loadcode() { let g = null; try { g = load(decodeURIComponent(escape(atob($('code').value.trim())))); } catch (e) {} if (!g) { toast('That code is not complete. Copy it again.'); return Snd.no(); } F.won = []; G = g; hopKey = ''; resume(); save(); }
+  loadcode() { let g = null; try { g = load(decodeURIComponent(escape(atob($('code').value.trim())))); } catch (e) {} if (!g) { toast('That code is not complete. Copy it again.'); return Snd.no(); } G = g; hopKey = ''; resume(); save(); }
 };
 Object.assign(SH, net.actions);
 $('sheet').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b || UI.sheet === 'paid' && performance.now() - UI.at < 1300) return; /* not while the screen is still fading in */ SH[b.dataset.s](b.dataset.v); });
@@ -227,7 +227,6 @@ function frame(now) {
     step(dt);
     if (mode === 'space') {
       F.roll += (-F.wy * .16 * (G.opt.easy ? 1 : 0) - F.roll) * Math.min(1, dt * 6); if (msgT > 0 && (msgT -= dt) <= 0) $('msg').innerHTML = ''; lesson();
-      if (F.won.length && (F.wonT += dt) > 1.5 && !F.auto && !F.jump && !hostileNear()) { F.fire = false; sheet('paid', F.won.splice(0)); } // once the fight is over
       if ((saveT += dt) > 8) { saveT = 0; if (!hostileNear()) save(); }
       $('cru').classList.toggle('on', F.cruise); $('dok').classList.toggle('on', !!F.auto); $('jmp').classList.toggle('on', !!F.jump); $('fire').classList.toggle('on', F.fire && !F.over); $('mis').textContent = 'Missile'; $('ecm').style.opacity = F.ecm > 0 ? .4 : 1;
       Snd.engine(F.speed / ship().speed, clamp((F.cr - 1) / 31, 0, 1), true); Snd.music(F.tune = tuneFor(dt), F.sys.seed);

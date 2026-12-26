@@ -101,7 +101,7 @@ input.tx{font:inherit;font-size:16px;color:var(--ink);background:var(--pan);bord
 #sheet{background:#04100fd0;display:grid;place-items:center;padding:20px;overflow:auto}
 #sheet>div{background:var(--pan);border-radius:14px;padding:22px;width:min(400px,100%);display:grid;gap:12px}
 #sheet h2{font-size:28px;line-height:1.05;font-weight:600;font-stretch:80%}
-#toast{position:absolute;left:50%;top:calc(84px + var(--t));transform:translateX(-50%);background:#efe9da;color:#0c2322;border-radius:8px;padding:9px 16px;pointer-events:none;font-size:15px;width:max-content;max-width:88vw;z-index:9}
+#toast{position:absolute;left:50%;top:calc(84px + var(--t));transform:translateX(-50%);background:#efe9da;color:#0c2322;border-radius:8px;padding:9px 16px;pointer-events:none;font-size:15px;width:max-content;max-width:88vw;z-index:9}#toast.fly{top:calc(112px + var(--t));background:#ffd84a;font-weight:600}
 #flash{position:absolute;inset:0;pointer-events:none;background:#fff;opacity:0}
 @media(max-height:520px){#view{display:none}#title{padding-top:calc(var(--t) + 16px);padding-bottom:calc(var(--b) + 16px)}#title h1{font-size:64px}#title .b{grid-template-columns:1fr 1fr}#msg{top:calc(58px + var(--t))}#hint{top:26%}#thr{height:calc(100vh - var(--con) - 190px)}#fly #ecm{right:calc(126px + var(--r));bottom:calc(var(--con) + 118px + var(--b))}#nav button{min-height:46px}#dock #chart{flex-direction:row}#dock #chart #cinfo,#chart #cinfo{max-height:none}#chart{flex-direction:row}#cinfo{width:46%}}
 </style>
@@ -146,12 +146,12 @@ input.tx{font:inherit;font-size:16px;color:var(--ink);background:var(--pan);bord
 <div id="flash"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
-<script src="world.js?v=9"></script>
-<script src="models.js?v=9"></script>
-<script src="sound.js?v=9"></script>
-<script src="flight.js?v=9"></script>
-<script src="station.js?v=9"></script>
-<script src="net.js?v=9"></script>
-<script src="main.js?v=9"></script>
+<script src="world.js?v=10"></script>
+<script src="models.js?v=10"></script>
+<script src="sound.js?v=10"></script>
+<script src="flight.js?v=10"></script>
+<script src="station.js?v=10"></script>
+<script src="net.js?v=10"></script>
+<script src="main.js?v=10"></script>
 </body>
 </html>
