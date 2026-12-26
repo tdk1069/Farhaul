@@ -84,7 +84,7 @@ const Net = (() => {
     const k = G && G.sys, e = seen.get(k); if (!me || !G || G.place !== 'dock' || k === '0,0' || e && e.by || Q.out.some(m => m.p === '/v1/dock' && m.b.sys === k)) return; queue('/v1/dock', { sys: k });
   }
   function docked() { if (!me) return; const e = seen.get(G.sys), v = {}; if (e) for (const g in e.v) v[g] = faded(e, g); Q.held = { sys: G.sys, v }; keepQ(); claim(); look(); }
-  function launched() { if (!on) return; closeTrade(); Q.held = null; keepQ(); look(); }
+  function launched() { if (!on) return; closeTrade(); Q.held = null; keepQ(); look(); report(); } // the report made on docking came before any buying or selling
 
   /* Fetches news of these systems, or of everywhere within a jump. */
   function look(k) {
