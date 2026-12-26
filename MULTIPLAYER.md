@@ -1,6 +1,6 @@
 # Farhaul multiplayer: handoff for Claude Code
 
-Read this first, then the code. You are adding multiplayer to an existing, working single-player browser game. You have access to the owner's homelab, Cloudflare account and domain; the session that built the game did not. Nothing in this plan has been built yet.
+Read this first, then the code. You are adding multiplayer to an existing, working single-player browser game. You have access to the owner's homelab, Cloudflare account and domain; the session that built the game did not. Phase 1 is built and lives in `server/` and `net.js`; `server/README.md` covers running it. Phases 2 and 3 have not been started.
 
 ## Goal
 
@@ -8,11 +8,14 @@ Let a small group of friends share one galaxy, hosted in Docker on the owner's h
 
 **Decided by the owner**
 
-- Friends only for now, with room to grow
+- Open to anyone who finds the game: no invite codes (this replaced the original friends-only plan)
+- Online play works only from the live Pages site. Clones and forks play solo
+- The game server has its own Cloudflare tunnel, so it needs no open port and no route to the LAN
+- Odd scores are flagged for the owner, who can hide a pilot. No attempt to stop cheating
 - Server runs in Docker on the homelab
 - Cloudflare handles the domain
 
-**Proposed, and open to change:** everything else here, including Node, SQLite, invite codes and the order of phases.
+**Proposed, and open to change:** everything else here, including Node, SQLite and the order of phases.
 
 ## Ask the owner before you start
 
@@ -67,7 +70,7 @@ Phone browser
 
 ### Rules for `Net`
 
-- Off unless `location.hostname` is `tdk1069.github.io` or `localhost`, so the Claude copy stays offline.
+- Off unless `location.hostname` is `tdk1069.github.io`, so clones and the Claude copy stay offline. On `localhost` it is on only if `localStorage['farhaul.api']` names a local server.
 - Never blocks the game. No call is awaited in the main loop, launch, docking or jumping. Use short timeouts (about 4 s) and cached values.
 - If the server is down, the game plays exactly as it does now, with one quiet "Offline" note in Settings and no repeated error messages.
 - Reconnect with backoff and jitter. Stop while the tab is hidden.
@@ -82,24 +85,26 @@ Phone browser
 - **Input:** validate type, length and range on every field. Cap bodies at about 8 KB. Use prepared statements.
 - **Output:** treat every name and message as hostile. The station screens use `innerHTML`, so pass all server text through `esc()` or `textContent`.
 - **Rate limits** per token and per IP. Take the IP from `CF-Connecting-IP`, and trust that header only from the tunnel.
-- **Logs:** no tokens or invite codes.
+- **Logs:** no tokens, link codes or IP addresses.
 
 ### Sign-in
 
-1. The owner creates invite codes with a small CLI script in the container.
-2. A player enters a code and a pilot name. The server returns a random 256-bit token and stores only its SHA-256 hash.
+1. Anyone can join. Limits per address, a cap on pilots, name rules and an owner's switch (`joins closed`) keep abuse down.
+2. A player enters a pilot name. The server returns a random 256-bit token and stores only its SHA-256 hash.
 3. The client keeps the token in `localStorage` under `farhaul.net`, never inside `G`. The save code is a copy of `G`, and players may share it.
 4. A "Link another device" option gives a one-time code that expires in 10 minutes.
 5. The owner can revoke a pilot from the CLI.
 
 ## Phase 1: pilots and leaderboard
 
-**Done when** two phones on different networks can join by invite and see each other's standing, and the game still works with the container stopped.
+**Done when** two phones on different networks can join and see each other's standing, and the game still works with the container stopped.
 
 | Endpoint | Purpose |
 |---|---|
 | `GET /health` | Liveness check |
-| `POST /v1/join` | Invite code and name in, token out |
+| `POST /v1/join` | Name in, token out |
+| `POST /v1/link`, `POST /v1/redeem` | Make a one-time code, and swap it for a token on another device |
+| `POST /v1/leave` | Delete your own pilot |
 | `POST /v1/report` | Rank stats: credits, ship, kills, systems visited, jumps, current system |
 | `GET /v1/board` | Leaderboard, with last seen |
 
@@ -151,9 +156,8 @@ Do not start until phases 1 and 2 have been played for a while. This is much the
 ## Data
 
 ```sql
-pilots(id, name UNIQUE COLLATE NOCASE, created_at, last_seen, revoked)
+pilots(id, name, name_key UNIQUE, created_at, last_seen, revoked, hidden, flag, flagged_at)
 tokens(token_hash PRIMARY KEY, pilot_id, created_at)
-invites(code_hash PRIMARY KEY, uses_left, expires_at)
 link_codes(code_hash PRIMARY KEY, pilot_id, expires_at)
 stats(pilot_id PRIMARY KEY, credits, kills, systems, jumps, ship, sys, best_credits, best_kills, updated_at)
 impacts(sys, good, value, updated_at, PRIMARY KEY(sys, good))
@@ -166,7 +170,7 @@ Use numbered migrations from the start. Prune old trades.
 
 ## Running it
 
-- `docker-compose.yml` with `farhaul-server`, and `cloudflared` only if no tunnel exists. Include a health check, `restart: unless-stopped`, log rotation and pinned image versions.
+- `docker-compose.yml` with `farhaul-server` and its own `cloudflared`. Include a health check, `restart: unless-stopped`, log rotation and pinned image versions.
 - Settings through environment variables: `PORT`, `DB_PATH`, `ALLOWED_ORIGINS`, `TUNNEL_TOKEN`.
 - Nightly backup with SQLite's online backup or `VACUUM INTO`, never a plain copy of a live database. Keep 14, and test a restore once.
 - Moving to a VPS later means the same image, the database file and a tunnel change. Keep the hostname, so the client needs no edit.

@@ -1,0 +1,50 @@
+name: farhaul
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 100
+  logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }
+
+services:
+  farhaul-server:
+    <<: *hardening
+    build: .
+    image: farhaul-server:1.0.0
+    environment:
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://tdk1069.github.io}
+      MAX_PILOTS: ${MAX_PILOTS:-5000}
+      BLOCKED_WORDS: ${BLOCKED_WORDS:-}
+      TRUST_CF_IP: "1" # safe because only the tunnel can reach this container
+    volumes: ["data:/data"]
+    networks: [game]
+    mem_limit: 256m
+    cpus: 0.5
+
+  # Started only with: docker compose --profile live up -d
+  cloudflared:
+    <<: *hardening
+    profiles: [live]
+    image: cloudflare/cloudflared:2026.12.2
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      farhaul-server: { condition: service_healthy }
+    networks: [game, edge]
+    mem_limit: 128m
+    cpus: 0.5
+
+networks:
+  # No way out: not to the internet, the LAN, or this host (whose Docker API listens on 2375).
+  # "isolated" matters: a plain internal network can still reach the host through its gateway address.
+  game:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  edge: {}
+
+volumes:
+  data:

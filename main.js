@@ -2,6 +2,8 @@
 /* Farhaul: the saved game, moving between places, controls and the main loop. */
 
 let mode = 'title', paused = false, G = null;
+/* If a browser has cached an older page without net.js, carry on offline. */
+const net = typeof Net === 'undefined' ? { report() {}, pilots: () => '', settings: () => '', sheets: {}, actions: {} } : Net;
 const KEY = 'farhaul.save', KEYD = 'farhaul.dock';
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 let dockCopy = store.get(KEYD);
@@ -40,6 +42,7 @@ function docked(manual) {
   G.haul = G.haul.filter(c => { if (c.kind === 'bounty' || c.to !== G.sys) return daysLeft(c) > -20; const late = daysLeft(c) < 0, pay = Math.round(c.pay * (late ? .4 : 1)); G.cr += pay; G.earned += pay; got.push(`${c.title}: ${cr(pay)}${late ? ', late' : ''}`); return false; });
   if (G.dest === G.sys) G.dest = null;
   UI.tab = 'home'; show('dock'); drawDock(false); save();
+  net.report();
   if (got.length) { Snd.ok(); sheet('paid', got); } else if (bonus) toast('Clean manual docking. Harbourmaster’s bonus: 25 cr.');
 }
 function doJump() {
@@ -53,7 +56,7 @@ function arrive() {
   const s = here(); setSystem(s, F.trap); refreshShield(); F.sprung = false; placeArrival(); F.t = 0; show('space'); setThr(); flash('#fff', .9, .9); Snd.drop();
   if (F.trap) { F.pos.set(0, 0, 0); G.sys = s.k; return; }
   const first = !G.seen[s.k]; G.seen[s.k] = 1; G.stock = GOODS.map((_, i) => stockOf(s, i, G.day));
-  say(`${s.name}. ${first ? 'First visit. ' : ''}${ECON[s.econ]}.`); save();
+  say(`${s.name}. ${first ? 'First visit. ' : ''}${ECON[s.econ]}.`); save(); net.report();
 }
 const refreshShield = () => { F.shield = Math.max(F.shield, maxShield() * .7); };
 function die() {
@@ -80,7 +83,7 @@ const opt = (k, n, t) => `<label class="o"><span>${n}<small>${t}</small></span><
 function sheet(k, d) {
   UI.sheet = k; const inFlight = mode === 'space'; if (inFlight) paused = true;
   const H1 = {
-    settings: () => `<h2>${inFlight ? 'Paused' : 'Settings'}</h2><div>${opt('easy', 'Easy controls', 'Turns instead of rolls, helps you aim and lines you up to dock. Off is classic roll and pitch.')}${opt('invert', 'Flight-stick pitch', 'Drag down to pull the nose up.')}${opt('sound', 'Sound', 'Turns everything on or off.')}${opt('music', 'Music', 'Calm while flying, driving in a fight, and a waltz for docking.')}</div>${inFlight ? '<button class="go" data-s="close">Back to the cockpit</button><div class="two"><button data-s="chart">Star chart</button><button data-s="help">How to fly</button></div>' : `<p class="dim sm">The game saves itself in this browser. To move it to another device, copy the save code and paste it there.</p><div class="two"><button data-s="copy">Copy save code</button><button data-s="paste">Load a code</button></div><button data-s="newask">Start again</button><button class="go" data-s="close">Done</button>`}`,
+    settings: () => `<h2>${inFlight ? 'Paused' : 'Settings'}</h2><div>${opt('easy', 'Easy controls', 'Turns instead of rolls, helps you aim and lines you up to dock. Off is classic roll and pitch.')}${opt('invert', 'Flight-stick pitch', 'Drag down to pull the nose up.')}${opt('sound', 'Sound', 'Turns everything on or off.')}${opt('music', 'Music', 'Calm while flying, driving in a fight, and a waltz for docking.')}</div>${net.settings(inFlight)}${inFlight ? '<button class="go" data-s="close">Back to the cockpit</button><div class="two"><button data-s="chart">Star chart</button><button data-s="help">How to fly</button></div>' : `<p class="dim sm">The game saves itself in this browser. To move it to another device, copy the save code and paste it there.</p><div class="two"><button data-s="copy">Copy save code</button><button data-s="paste">Load a code</button></div><button data-s="newask">Start again</button><button class="go" data-s="close">Done</button>`}`,
     help: () => `<h2>How to fly</h2><div style="display:grid;gap:10px;line-height:1.4"><p><b>Steer</b> by dragging anywhere on the left or middle of the screen. The strip on the right is your speed.</p><p><b>Jump</b> takes you to the next star on your course. You arrive a long way out.</p><p><b>Cruise</b> covers the distance and steers you to the target. It cuts out near ships, planets and stations.</p><p><b>Target</b> steps through what is on the scanner. Ships ahead of you are in the top half of the oval; stalks show above or below.</p><p><b>Fire</b> by holding the button. Watch the heat. Missiles follow whatever you have targeted.</p><p><b>Dock</b> hands you to a tug for 10 cr. Or fly through the lit gates into the slot yourself and earn 25.</p></div><button class="go" data-s="close">Got it</button>`,
     paid: () => `<h2>Delivered</h2><div style="display:grid;gap:6px">${d.map(x => `<p>${esc(x)}</p>`).join('')}</div><button class="go" data-s="close">Good</button>`,
     dead: () => d.pod ? `<h2>Ship lost</h2><p>The pod got you out. A patrol towed you to ${esc(here().name)}, where the insurers have found you another ${ship().n}.${d.lost ? ` ${d.lost} t of cargo is gone.` : ''}</p><p class="dim">Your escape pod is spent. Fit another before you leave.</p><button class="go" data-s="pod">Carry on</button>` : `<h2>Ship lost</h2><p>No escape pod was fitted. You can go back to the last station you docked at, as you were before launch.</p><button class="go" data-s="back">Back to the station</button>`,
@@ -88,7 +91,8 @@ function sheet(k, d) {
     paste: () => `<h2>Load a save code</h2><p class="dim">This replaces the game on this device.</p><input class="tx" id="code" placeholder="Paste the code here" autocomplete="off"><div class="two"><button data-s="close">Cancel</button><button class="go" data-s="loadcode">Load</button></div>`,
     copy: () => `<h2>Your save code</h2><p class="dim">If the copy button does nothing, select the text and copy it.</p><input class="tx" id="code" readonly value="${btoa(unescape(encodeURIComponent(JSON.stringify(G))))}"><div class="two"><button data-s="close">Done</button><button class="go" data-s="docopy">Copy</button></div>`
   };
-  $('sheet').innerHTML = `<div>${H1[k]()}</div>`; $('sheet').hidden = false;
+  Object.assign(H1, net.sheets);
+  $('sheet').innerHTML = `<div>${H1[k](d)}</div>`; $('sheet').hidden = false;
 }
 function closeSheet() { $('sheet').hidden = true; UI.sheet = null; paused = false; }
 const SH = {
@@ -98,6 +102,7 @@ const SH = {
   docopy() { const i = $('code'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(() => toast('Copied.')).catch(() => toast('Select the text and copy it.')); },
   loadcode() { let g = null; try { g = load(decodeURIComponent(escape(atob($('code').value.trim())))); } catch (e) {} if (!g) { toast('That code is not complete. Copy it again.'); return Snd.no(); } G = g; hopKey = ''; resume(); save(); }
 };
+Object.assign(SH, net.actions);
 $('sheet').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) SH[b.dataset.s](); });
 $('sheet').addEventListener('change', e => { const k = e.target.dataset.o; if (!k) return; G.opt[k] = e.target.checked; Snd.init(); Snd.set(G.opt.sound); Snd.setMusic(G.opt.music); save(); });
 for (const id of ['dock', 'chart']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled || (id === 'dock' && b.closest('#chart'))) return; Snd.init(); ACT[b.dataset.a](b.dataset.v); if (mode === 'dock') { save(); if (b.dataset.a !== 'tab') drawDock(b.dataset.a !== 'look'); } else if (!$('chart').hidden) { chartInfo(); chartSize(); } });

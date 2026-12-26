@@ -62,6 +62,7 @@ function homeTab(s) {
   <div class="facts"><div>Government<b>${GOV[s.gov].n}</b></div><div>Economy<b>${ECON[s.econ]}</b></div><div>Population<b>${s.pop} billion</b></div><div>Pirate risk<b>${DANGER(s.danger)}</b></div></div>
   <h3>Pilot</h3><div class="facts"><div>Rank<b>${RANKS[r][1]}</b></div><div>Ships destroyed<b>${G.kills}</b></div><div>Systems visited<b>${Object.keys(G.seen).length}</b></div><div>Day<b>${Math.floor(G.day)}</b></div></div>
   ${nx ? `<p class="dim sm">${nx[0] - G.kills} more to become ${nx[1]}.</p><div class="bar"><i style="width:${(G.kills - RANKS[r][0]) / (nx[0] - RANKS[r][0]) * 100}%"></i></div>` : ''}
+  ${net.pilots()}
   <div class="wide two"><button data-a="settings">Settings and saves</button><button data-a="help">How to fly</button></div>`;
 }
 const fine = () => G.wanted * 220;
@@ -139,7 +140,7 @@ const ACT = {
     G.cr -= c; G.ship = v; G.hull = S.hull; G.fuel = S.range; G.missiles = S.miss; UI.yard = null; hopKey = ''; Snd.ok(); toast(`The ${S.n} is yours.`);
   },
   launch() { launch(); },
-  settings() { sheet('settings'); }, help() { sheet('help'); },
+  settings() { sheet('settings'); }, online() { sheet('online'); }, help() { sheet('help'); },
   dest() { setDest(CH.sel); Snd.ok(); if (mode === 'space') closeChart(); else { UI.tab = 'home'; toast(`Course set for ${sysK(CH.sel).name}.`); } },
   centre() { const s = here(); CH.x = s.x; CH.y = s.y; CH.sel = G.sys; }, chartclose() { closeChart(); }, zoom(v) { CH.z = clamp(CH.z * +v, 5, 60); }
 };
