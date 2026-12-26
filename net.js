@@ -80,7 +80,10 @@ const Net = (() => {
     if (!Q.open) Q.open = { id: Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join(''), sys: G.sys, goods: {} };
     Q.open.goods[g] = (Q.open.goods[g] || 0) + n; keepQ();
   }
-  function docked() { if (!me) return; const e = seen.get(G.sys), v = {}; if (e) for (const g in e.v) v[g] = faded(e, g); Q.held = { sys: G.sys, v }; keepQ(); if (G.sys !== '0,0' && !(e && e.by)) queue('/v1/dock', { sys: G.sys }); look(); }
+  function claim() { // the first pilot to dock somewhere gets their name on it
+    const k = G && G.sys, e = seen.get(k); if (!me || !G || G.place !== 'dock' || k === '0,0' || e && e.by || Q.out.some(m => m.p === '/v1/dock' && m.b.sys === k)) return; queue('/v1/dock', { sys: k });
+  }
+  function docked() { if (!me) return; const e = seen.get(G.sys), v = {}; if (e) for (const g in e.v) v[g] = faded(e, g); Q.held = { sys: G.sys, v }; keepQ(); claim(); look(); }
   function launched() { if (!on) return; closeTrade(); Q.held = null; keepQ(); look(); }
 
   /* Fetches news of these systems, or of everywhere within a jump. */
@@ -101,6 +104,18 @@ const Net = (() => {
   const foundText = () => { const e = seen.get(foundK); return !me || !e || foundK === '0,0' ? '' : e.by ? `First docked at by ${e.by}` : 'No online pilot has docked here yet'; };
   function paintFound() { const e = document.getElementById('found'); if (e) e.textContent = foundText(); }
   function found(k) { if (!on || !me) return ''; foundK = k; look(k); return `<p class="sm mint" id="found">${esc(foundText())}</p>`; }
+
+  /* ---------- new versions of the game ---------- */
+  /* index.html names the version in its script tags. Browsers may hold an old page for 10 minutes, so ask the site directly. */
+  const sess = { get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) {} } };
+  const page = (q, cache, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(location.pathname + q, { cache, signal: c.signal }).then(r => { if (!r.ok) throw 0; return r.text(); }).finally(() => clearTimeout(t)); };
+  const verOf = s => +(/main\.js\?v=(\d+)/.exec(s) || [])[1] || 0;
+  function update(found) { // calls found(version) if there is a newer one, and offers each only once a visit
+    const tag = document.querySelector('script[src^="main.js?v="]'), mine = tag ? verOf(tag.getAttribute('src')) : 0; if (!on || !mine) return;
+    page('?t=' + Date.now(), 'no-store', 5000).then(s => { const v = verOf(s); if (v > mine && +sess.get('farhaul.tried') !== v) found(v); }).catch(() => {});
+  }
+  function upgrade(v, giveUp) { page('', 'reload', 6000).then(() => { sess.set('farhaul.tried', v); sess.set('farhaul.go', '1'); location.replace(location.pathname + '?v=' + v); }).catch(giveUp); }
+  function resuming() { const g = sess.get('farhaul.go') === '1'; sess.set('farhaul.go', null); return g; }
 
   /* ---------- messages between pilots ---------- */
   let mail = null, mailT = 0;
@@ -164,7 +179,7 @@ const Net = (() => {
     done(r, UI.sheet === kind);
   }
   const typed = () => document.getElementById('code').value.trim();
-  const signedIn = (r, here) => { keep({ token: String(r.token), name: String(r.name) }); board = mail = null; boardAt = sentAt = -1e9; Q = { out: [], open: null, held: null }; keepQ(); report(); look(); if (G.sys !== '0,0') queue('/v1/dock', { sys: G.sys }); if (here) { closeSheet(); drawDock(); } toast(`Welcome aboard, ${me.name}`); Snd.ok(); };
+  const signedIn = (r, here) => { keep({ token: String(r.token), name: String(r.name) }); board = mail = null; boardAt = sentAt = -1e9; Q = { out: [], open: null, held: null }; keepQ(); report(); look(); claim(); if (here) { closeSheet(); drawDock(); } toast(`Welcome aboard, ${me.name}`); Snd.ok(); };
   const block = report => { const w = chatWith; ask('blockask', '/v1/messages/block', { name: w, on: true, report }, () => { mail = null; toast(report ? `${w} is blocked and reported.` : `${w} is blocked.`); sheet('msgs'); loadMail(); }); };
   const actions = {
     msgs() { sheet('msgs'); loadMail(); }, chat(w) { if (w) chatWith = w; sheet('chat'); paintMail(); if (mail) markRead(); loadMail(); }, blockask() { sheet('blockask'); },
@@ -178,5 +193,5 @@ const Net = (() => {
     netlink() { ask('online', '/v1/link', null, (r, here) => { if (here) sheet('netcode', r); }); },
     netleave() { ask('netleave', '/v1/leave', null, (r, here) => { keep(null); board = mail = pending = null; Q = { out: [], open: null, held: Q.held }; keepQ(); if (here) { closeSheet(); drawDock(); } toast('You have left the leaderboard.'); }); }
   };
-  return { on, report, pilots, invite, later, docked, launched, trade, look, mood, found, pm(w) { actions.chat(w); }, msgs() { actions.msgs(); }, settings, sheets: on ? SHEETS : {}, actions: on ? actions : {} };
+  return { on, report, pilots, invite, later, docked, launched, claim, update, upgrade, resuming, trade, look, mood, found, pm(w) { actions.chat(w); }, msgs() { actions.msgs(); }, settings, sheets: on ? SHEETS : {}, actions: on ? actions : {} };
 })();

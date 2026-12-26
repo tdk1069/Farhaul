@@ -182,7 +182,7 @@ Use numbered migrations from the start. Prune old trades.
 
 - Serve locally with `python3 -m http.server`.
 - Existing saves must keep loading. `load()` fills in missing fields from `fresh()`, so add new fields there and don't raise `v`.
-- Browsers and Pages cache scripts for a while. When a release changes several files, add a version such as `?v=2` to the local script tags in `index.html`.
+- Browsers and Pages cache scripts for a while. When a release changes several files, raise the `?v=` number on every local script tag in `index.html`. That number is also how the title screen knows to offer "Update and continue", so raise it for every release.
 - Keep the plain style: no bundler or framework.
 - For browser tests, replace `requestAnimationFrame` and step the loop by hand. It makes flights, fights and docking quick to test without a GPU.
 

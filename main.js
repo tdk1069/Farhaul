@@ -3,7 +3,7 @@
 
 let mode = 'title', paused = false, G = null;
 /* If a browser has cached an older page without net.js, carry on offline. */
-const net = typeof Net === 'undefined' ? { report() {}, pilots: () => '', invite: () => '', later() {}, docked() {}, launched() {}, trade() {}, look() {}, mood: () => '', found: () => '', pm() {}, msgs() {}, settings: () => '', sheets: {}, actions: {} } : Net;
+const net = typeof Net === 'undefined' ? { report() {}, pilots: () => '', invite: () => '', later() {}, docked() {}, launched() {}, claim() {}, update() {}, upgrade() {}, resuming: () => false, trade() {}, look() {}, mood: () => '', found: () => '', pm() {}, msgs() {}, settings: () => '', sheets: {}, actions: {} } : Net;
 const KEY = 'farhaul.save', KEYD = 'farhaul.dock';
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 let dockCopy = store.get(KEYD);
@@ -75,7 +75,7 @@ function resume() {
   if (G.place === 'space') {
     if (G.at) { F.pos.fromArray(G.at); F.q.fromArray(G.at, 3); F.enc = { h: 0, b: 1 }; F.speed = 80; F.thr = .6; F.mark = G.haul.find(c => c.kind === 'bounty' && c.to === G.sys) || null; } else { G.stock = GOODS.map((_, i) => stockOf(here(), i, G.day)); G.seen[G.sys] = 1; placeArrival(); }
     F.t = 9; show('space'); setThr(); $('ecm').hidden = !G.eq.ecm; say(`${here().name}. You have control.`);
-  } else { show('dock'); drawDock(false); }
+  } else { show('dock'); drawDock(false); net.claim(); }
   net.look();
 }
 
@@ -242,9 +242,12 @@ function boot(d) {
   const g = load(d && d.g ? JSON.stringify(d.g) : store.get(KEY)); titleScene(); resize();
   $('tb').innerHTML = (g ? `<button class="go" id="cont">Continue</button><p class="sm" style="margin:0">${SHIPS[g.ship].n} at ${esc(sysK(g.sys).name)}, ${cr(g.cr)}, ${RANKS[rankOf(g.kills)][1]}</p>` : '') + `<button ${g ? '' : 'class="go"'} id="new">${g ? 'New pilot' : 'Start flying'}</button>`;
   const go = n => { fg.remove(tShip); G = n; F.pos.set(0, 0, 0); hopKey = ''; resume(); save(); };
-  if (g) $('cont').onclick = () => go(g);
+  if (g) {
+    $('cont').onclick = () => go(g);
+    net.update(v => { const b = $('cont'); if (mode !== 'title') return; b.textContent = 'Update and continue'; b.onclick = () => { b.disabled = true; b.textContent = 'Updating…'; net.upgrade(v, () => go(g)); }; });
+  }
   $('new').onclick = () => { if (g) { G = g; $('sheet').innerHTML = `<div><h2>Start a new pilot?</h2><p>This replaces your ${SHIPS[g.ship].n} and ${cr(g.cr)}.</p><div class="two"><button id="ny">Start new</button><button class="go" id="nn">Go back</button></div></div>`; $('sheet').hidden = false; $('nn').onclick = () => { $('sheet').hidden = true; }; $('ny').onclick = () => go(fresh()); } else go(fresh()); };
-  if (d && d.g && g) go(g);
+  if (g && (net.resuming() || d && d.g)) go(g); // straight back in after an update
   requestAnimationFrame(frame);
 }
 try { window.claude?.hot?.snapshot(() => { if (G && mode !== 'title') save(); return G && mode !== 'title' ? { g: G } : {}; }); } catch (e) {}
