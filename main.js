@@ -10,7 +10,7 @@ let dockCopy = store.get(KEYD);
 
 function fresh() {
   const g = {
-    v: 1, cr: 150, ship: 'wren', hold: GOODS.map(() => 0), paid: GOODS.map(() => 0), stock: [], haul: [], taken: [],
+    v: 1, cr: 150, ship: 'wren', hold: GOODS.map(() => 0), paid: GOODS.map(() => 0), stock: [], haul: [], log: [], taken: [],
     eq: { laser: 0, shield: 0, hold: 0, scoop: 0, prospect: 0, fuelc: 0, dock: 0, pod: 0, ecm: 0 }, missiles: 3, fuel: 7, hull: 90,
     sys: '0,0', day: 1, kills: 0, wanted: 0, jumps: 0, earned: 0, seen: { '0,0': 1 }, dest: null, place: 'dock', taught: 0, opt: { easy: true, invert: false, sound: true, music: true }
   };
@@ -36,14 +36,16 @@ function launch() {
   F.t = 0; refreshShip(); placeLaunch(); show('space'); setThr(); flash('#04100f', 1, 1.1); Snd.dock(); $('ecm').hidden = !G.eq.ecm;
   const h = nextHop(); say(h && h.s ? `Clear of the station. Next stop ${h.s.name}.` : 'Clear of the station.'); save();
 }
+/* Notes how a contract ended, for the box shown when docking and the list on the Work tab. how: done, late or lost. */
+function ended(c, pay, how) { const e = { t: c.title, k: c.kind, to: c.to, pay, how, day: Math.floor(G.day) }; G.log = [e, ...(Array.isArray(G.log) ? G.log : [])].slice(0, 8); return e; }
 function docked(manual) {
   const bonus = manual ? 25 : 0; if (F.auto && !G.eq.dock) G.cr = Math.max(0, G.cr - 10); G.cr += bonus; Snd.dock(); flash('#04100f', 1, 1.2); clearSpace();
   G.place = 'dock'; G.at = null; const got = F.won.splice(0); // bounties whose box has not been shown yet
-  G.haul = G.haul.filter(c => { if (c.kind === 'bounty' || c.to !== G.sys) return daysLeft(c) > -20; const late = daysLeft(c) < 0, pay = Math.round(c.pay * (late ? .4 : 1)); G.cr += pay; G.earned += pay; got.push(`${c.title}: ${cr(pay)}${late ? ', late' : ''}`); return false; });
+  G.haul = G.haul.filter(c => { if (c.kind === 'bounty' || c.to !== G.sys) { if (daysLeft(c) > -20) return true; got.push(ended(c, 0, 'lost')); return false; } const late = daysLeft(c) < 0, pay = Math.round(c.pay * (late ? .4 : 1)); G.cr += pay; G.earned += pay; got.push(ended(c, pay, late ? 'late' : 'done')); return false; });
   if (G.dest === G.sys) G.dest = null;
   UI.tab = 'home'; net.docked(); show('dock'); drawDock(false); save();
   net.report();
-  if (got.length) { Snd.ok(); sheet('paid', got); } else if (bonus) toast('Clean manual docking. Harbourmaster’s bonus: 25 cr.');
+  if (got.length) { got.some(e => e.pay) ? Snd.ok() : Snd.no(); sheet('paid', got); } else if (bonus) toast('Clean manual docking. Harbourmaster’s bonus: 25 cr.');
 }
 function doJump() {
   const k = F.jump.k, to = sysK(k), from = here(), wasVoid = F.hidden;
@@ -82,11 +84,11 @@ function resume() {
 /* ---------- sheets ---------- */
 const opt = (k, n, t) => `<label class="o"><span>${n}<small>${t}</small></span><input type="checkbox" id="o-${k}" data-o="${k}" ${G.opt[k] ? 'checked' : ''}></label>`;
 function sheet(k, d) {
-  UI.sheet = k; const inFlight = mode === 'space'; if (inFlight) paused = true;
+  UI.sheet = k; UI.at = performance.now(); const inFlight = mode === 'space'; if (inFlight) paused = true;
   const H1 = {
     settings: () => `<h2>${inFlight ? 'Paused' : 'Settings'}</h2><div>${opt('easy', 'Easy controls', 'Turns instead of rolls, helps you aim and lines you up to dock. Off is classic roll and pitch.')}${opt('invert', 'Flight-stick pitch', 'Drag down to pull the nose up.')}${opt('sound', 'Sound', 'Turns everything on or off.')}${opt('music', 'Music', 'Calm while flying, driving in a fight, and a waltz for docking.')}</div>${net.settings(inFlight)}${inFlight ? '<button class="go" data-s="close">Back to the cockpit</button><div class="two"><button data-s="chart">Star chart</button><button data-s="help">How to fly</button></div>' : `<p class="dim sm">The game saves itself in this browser. To move it to another device, copy the save code and paste it there.</p><div class="two"><button data-s="copy">Copy save code</button><button data-s="paste">Load a code</button></div><button data-s="newask">Start again</button><button class="go" data-s="close">Done</button>`}`,
     help: () => `<h2>How to fly</h2><div style="display:grid;gap:10px;line-height:1.4"><p><b>Steer</b> by dragging anywhere on the left or middle of the screen. The strip on the right is your speed.</p><p><b>Jump</b> takes you to the next star on your course. You arrive a long way out.</p><p><b>Cruise</b> covers the distance and steers you to the target. It cuts out near ships, planets and stations.</p><p><b>Target</b> steps through what is on the scanner. Ships ahead of you are in the top half of the oval; stalks show above or below.</p><p><b>Fire</b> by holding the button. Watch the heat. Missiles follow whatever you have targeted.</p><p><b>Dock</b> hands you to a tug for 10 cr. Or fly through the lit gates into the slot yourself and earn 25.</p></div><button class="go" data-s="close">Got it</button>`,
-    paid: () => `<h2>${d.length > 1 ? 'Contracts done' : 'Contract done'}</h2><div style="display:grid;gap:6px">${d.map(x => `<p>${esc(x)}</p>`).join('')}</div><button class="go" data-s="close">Good</button>`,
+    paid: () => { const n = d.filter(e => e.pay).length, sum = d.reduce((a, e) => a + e.pay, 0); return `<h2>${n > 1 ? 'Contracts done' : n ? 'Contract done' : 'Contract lost'}</h2><div>${d.map(endedRow).join('')}</div>${n ? `<p>You now have <b>${cr(G.cr)}</b>${n > 1 ? `, up ${cr(sum)}` : ''}.</p>` : ''}<button class="go" data-s="close">${n ? 'Good' : 'Right'}</button>`; },
     dead: () => d.pod ? `<h2>Ship lost</h2><p>The pod got you out. A patrol towed you to ${esc(here().name)}, where the insurers have found you another ${ship().n}.${d.lost ? ` ${d.lost} t of cargo is gone.` : ''}</p><p class="dim">Your escape pod is spent. Fit another before you leave.</p><button class="go" data-s="pod">Carry on</button>` : `<h2>Ship lost</h2><p>No escape pod was fitted. You can go back to the last station you docked at, as you were before launch.</p><button class="go" data-s="back">Back to the station</button>`,
     newask: () => `<h2>Start again?</h2><p>This wipes your current pilot, ship and credits.</p><div class="two"><button data-s="newgo">Wipe and start</button><button class="go" data-s="close">Keep playing</button></div>`,
     paste: () => `<h2>Load a save code</h2><p class="dim">This replaces the game on this device.</p><input class="tx" id="code" placeholder="Paste the code here" autocomplete="off"><div class="two"><button data-s="close">Cancel</button><button class="go" data-s="loadcode">Load</button></div>`,
@@ -104,7 +106,7 @@ const SH = {
   loadcode() { let g = null; try { g = load(decodeURIComponent(escape(atob($('code').value.trim())))); } catch (e) {} if (!g) { toast('That code is not complete. Copy it again.'); return Snd.no(); } F.won = []; G = g; hopKey = ''; resume(); save(); }
 };
 Object.assign(SH, net.actions);
-$('sheet').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) SH[b.dataset.s](b.dataset.v); });
+$('sheet').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b || UI.sheet === 'paid' && performance.now() - UI.at < 1300) return; /* not while the screen is still fading in */ SH[b.dataset.s](b.dataset.v); });
 $('sheet').addEventListener('change', e => { const k = e.target.dataset.o; if (!k) return; G.opt[k] = e.target.checked; Snd.init(); Snd.set(G.opt.sound); Snd.setMusic(G.opt.music); save(); });
 for (const id of ['dock', 'chart']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled || (id === 'dock' && b.closest('#chart'))) return; Snd.init(); ACT[b.dataset.a](b.dataset.v); if (mode === 'dock') { save(); if (b.dataset.a !== 'tab') drawDock(b.dataset.a !== 'look'); } else if (!$('chart').hidden) { chartInfo(); chartSize(); } });
 

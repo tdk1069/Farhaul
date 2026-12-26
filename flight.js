@@ -178,7 +178,7 @@ function hurtEnt(e, dmg, byPlayer) {
     const r0 = rankOf(G.kills); if (e.hostile || e.role !== 'trader') G.kills++;
     let b = e.role === 'pirate' ? 35 + e.tier * 60 + Math.floor(rnd(25)) : e.role === 'alien' ? 900 : e.role === 'mote' ? 40 : 0;
     if (b) { G.cr += b; G.earned += b; say(`${e.name} destroyed. Reward ${b} cr.`); }
-    if (e.contract) { const c = G.haul.find(c => c.id === e.contract); if (c) { c.done = true; G.cr += c.pay; G.earned += c.pay; G.haul = G.haul.filter(x => x !== c); F.won.push(`${c.title}: ${cr(c.pay)}`); F.wonT = 0; say(`Contract done: ${c.pay.toLocaleString()} cr paid.`); Snd.ok(); } }
+    if (e.contract) { const c = G.haul.find(c => c.id === e.contract); if (c) { c.done = true; G.cr += c.pay; G.earned += c.pay; G.haul = G.haul.filter(x => x !== c); F.won.push(ended(c, c.pay, 'done')); F.wonT = 0; say(`Contract done: ${c.pay.toLocaleString()} cr paid.`); Snd.ok(); } }
     const r1 = rankOf(G.kills); if (r1 > r0) setTimeout(() => say(`Promoted: ${RANKS[r1][1]}.`), 1600);
   }
   const n = e.role === 'alien' ? 2 : e.role === 'mote' ? 0 : e.role === 'trader' ? 1 + Math.floor(rnd(4)) : Math.floor(rnd(3));

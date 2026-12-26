@@ -85,10 +85,14 @@ function marketTab(s) {
   <p class="dim sm" style="margin-top:14px">${dst ? 'The last column is what you would gain or lose on each tonne there.' : 'Set a destination on the chart to compare prices there.'} Farm worlds sell food and cloth cheaply; industrial worlds sell machines.${s.gov >= 5 ? ' Contraband is not traded here.' : ''}</p>`;
 }
 
+function endedRow(e) {
+  const o = sysK(e.to), at = o ? esc(o.name) : 'its destination', why = e.how === 'lost' ? 'Too late. The client gave up waiting.' : e.k === 'bounty' ? `Destroyed at ${at}.` : `Delivered to ${at}${e.how === 'late' ? ', late, so 40% pay' : ''}.`;
+  return `<div class="row"><div><b>${esc(e.t)}</b><p>${why}</p></div><b class="${e.pay ? 'mint' : 'hot'}">${e.pay ? '+' + cr(e.pay) : 'No pay'}</b></div>`;
+}
 function workTab(s) {
   const card = (c, on) => { const o = sysK(c.to), d = dist(s, o), left = daysLeft(c); return `<div class="row"><div><b>${esc(c.title)}</b><p>${c.kind === 'bounty' ? 'Last seen at' : 'To'} ${esc(o.name)}, ${c.to === G.sys ? 'here' : d.toFixed(1) + ' ly'}. ${on ? (left < 0 ? 'Overdue.' : left + ' days left.') : left + ' days. For ' + esc(c.who) + '.'}${c.hot ? ' <span class="hot">Someone else wants it.</span>' : ''}${c.kind === 'bounty' ? ` <span class="${c.tier > 2 ? 'hot' : ''}">Threat ${c.tier + 1} of 6.</span>` : ''}</p><p class="mint">${cr(c.pay)}</p></div><div style="display:grid;gap:6px">${on ? `<button data-a="course" data-v="${c.to}">Set course</button><button data-a="dropjob" data-v="${c.id}">Give up</button>` : `<button data-a="take" data-v="${c.id}" ${G.haul.length >= 5 || c.t > holdMax() - holdUsed() ? 'disabled' : ''}>Accept</button><button data-a="look" data-v="${c.to}">On chart</button>`}</div></div>`; };
   const L = offers();
-  return `${G.haul.length ? '<h3>Your contracts</h3>' + G.haul.map(c => card(c, 1)).join('') : ''}<h3>On the board</h3>${L.length ? L.map(c => card(c, 0)).join('') : '<p class="dim">Nothing left today. New work is posted every few days.</p>'}<p class="dim sm" style="margin-top:14px">You can carry five contracts at once. Cargo contracts need the space free in your hold.</p>`;
+  return `${G.haul.length ? '<h3>Your contracts</h3>' + G.haul.map(c => card(c, 1)).join('') : ''}<h3>On the board</h3>${L.length ? L.map(c => card(c, 0)).join('') : '<p class="dim">Nothing left today. New work is posted every few days.</p>'}<p class="dim sm" style="margin-top:14px">You can carry five contracts at once. Cargo contracts need the space free in your hold, and the goods are loaded for you: there is nothing to buy. Deliveries are paid as soon as you dock.</p>${Array.isArray(G.log) && G.log.length ? '<h3>Finished lately</h3>' + G.log.map(endedRow).join('') : ''}`;
 }
 const offers = () => contractsAt(here(), G.day, rankOf(G.kills), ship().hold).filter(c => !G.taken.includes(c.id));
 
