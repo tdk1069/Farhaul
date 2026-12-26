@@ -56,6 +56,7 @@ function homeTab(s) {
   return `${tip ? `<div class="tip">${tip}</div>` : ''}
   <div class="wide" style="margin-top:0"><button class="go" data-a="launch">${dst ? 'Launch for ' + esc(dst.name) : 'Launch'}</button></div>
   ${hop && hop.err ? `<p class="hot sm" style="margin-top:8px">${esc(hop.err)}</p>` : hop ? `<p class="dim sm" style="margin-top:8px">${hop.path.length - 1} jump${hop.path.length > 2 ? 's' : ''}, ${hop.d.toFixed(1)} ly to the first stop. Pirate risk at ${esc(hop.s.name)}: ${DANGER(hop.s.danger).toLowerCase()}.</p>` : `<p class="dim sm" style="margin-top:8px">No course set. Pick a destination on the chart.</p>`}
+  ${net.invite()}
   ${G.wanted ? `<h3 class="hot">You are wanted</h3><div class="row"><p>Patrols will attack you on sight. Paying the fine clears your name everywhere.</p><button data-a="fine" ${G.cr < fine() ? 'disabled' : ''}>Pay ${cr(fine())}</button></div>` : ''}
   ${sv.length ? `<h3>Service bay</h3>` + sv.map(x => `<div class="row"><div><b>${x.n}</b><p>${x.t}</p></div><button data-a="serve" data-v="${x.id}">${x.id === 'fuel' && G.cr < x.c ? (G.cr < 8 ? 'Free top-up' : 'Part fill') : x.b + ' ' + cr(x.c)}</button></div>`).join('') : ''}
   <h3>${esc(s.name)}</h3><p>${esc(s.text)}${ev ? ` <b class="mint">${ev.t}</b>` : ''}</p>
@@ -140,7 +141,7 @@ const ACT = {
     G.cr -= c; G.ship = v; G.hull = S.hull; G.fuel = S.range; G.missiles = S.miss; UI.yard = null; hopKey = ''; Snd.ok(); toast(`The ${S.n} is yours.`);
   },
   launch() { launch(); },
-  settings() { sheet('settings'); }, online() { sheet('online'); }, help() { sheet('help'); },
+  settings() { sheet('settings'); }, online() { sheet('online'); }, notnow() { net.later(); }, help() { sheet('help'); },
   dest() { setDest(CH.sel); Snd.ok(); if (mode === 'space') closeChart(); else { UI.tab = 'home'; toast(`Course set for ${sysK(CH.sel).name}.`); } },
   centre() { const s = here(); CH.x = s.x; CH.y = s.y; CH.sel = G.sys; }, chartclose() { closeChart(); }, zoom(v) { CH.z = clamp(CH.z * +v, 5, 60); }
 };

@@ -60,6 +60,9 @@ const Net = (() => {
   /* Only this box is redrawn when news arrives, so buttons never move under a finger mid-tap elsewhere. */
   function paint() { const e = document.getElementById('pilots'); if (e) e.innerHTML = inner(); const s = document.getElementById('netnote'); if (s) s.textContent = note(); }
   function pilots() { if (!on) return ''; refresh(); return `<div id="pilots">${inner()}</div>`; }
+  /* Near the top of the station until the player joins or says no; the section lower down stays. */
+  const invite = () => !on || me || read('farhaul.nojoin') ? '' : `<div class="row" style="margin-top:16px"><div><b>Fly with others</b><p>Pick a pilot name and join the leaderboard.</p></div><div style="display:grid;gap:6px"><button class="go" data-a="online">Join</button><button data-a="notnow">Not now</button></div></div>`;
+  const later = () => { try { localStorage.setItem('farhaul.nojoin', '1'); } catch (e) {} };
   const note = () => !me ? '' : down ? `Offline. Playing as ${me.name}` : `Online as ${me.name}`;
   const settings = fly => !on ? '' : `<p class="dim sm" id="netnote">${esc(note())}</p>${fly ? '' : '<button data-s="online">Online pilots</button>'}`;
 
@@ -88,5 +91,5 @@ const Net = (() => {
     netlink() { ask('online', '/v1/link', null, (r, here) => { if (here) sheet('netcode', r); }); },
     netleave() { ask('netleave', '/v1/leave', null, (r, here) => { keep(null); board = pending = null; if (here) { closeSheet(); drawDock(); } toast('You have left the leaderboard.'); }); }
   };
-  return { on, report, pilots, settings, sheets: on ? SHEETS : {}, actions: on ? actions : {} };
+  return { on, report, pilots, invite, later, settings, sheets: on ? SHEETS : {}, actions: on ? actions : {} };
 })();
