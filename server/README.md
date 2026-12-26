@@ -1,6 +1,6 @@
 # Farhaul server
 
-Pilots, the leaderboard, shared prices, first discoveries and messages. Node with its built-in SQLite, and no npm packages.
+Pilots, the leaderboard, shared prices, first discoveries, messages and the figures behind `stats.html`. Node with its built-in SQLite, and no npm packages.
 
 ## Run
 
@@ -30,6 +30,10 @@ docker compose exec farhaul-server node --no-warnings src/cli.js
 With no command it lists them all: `list`, `flagged`, `hide`, `show`, `rename`, `revoke`, `restore`, `delete`, `link`, `joins open|closed`, `reports`, `handled`, `mute`, `unmute`, `undiscover`, `resetprices`, `backup`.
 
 Look at `reports` now and then: nothing alerts you to them. To upgrade, run `backup` first, then `docker compose --profile live up -d --build`; the database is migrated on start. Update the server before pushing a new version of the game.
+
+## Statistics
+
+`GET /v1/stats` is public and needs no sign-in, only an allowed origin. It is worked out at most once a minute. It never includes whereabouts, times, messages, or pilots who are hidden or revoked. Market and daily totals hold no names and stay when a pilot leaves. The counters a game may send are listed in `src/statistics.js`; add new ones there and update the server first.
 
 ## Backups
 

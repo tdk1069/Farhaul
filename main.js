@@ -12,11 +12,11 @@ function fresh() {
   const g = {
     v: 1, cr: 150, ship: 'wren', hold: GOODS.map(() => 0), paid: GOODS.map(() => 0), stock: [], haul: [], log: [], taken: [],
     eq: { laser: 0, shield: 0, hold: 0, scoop: 0, prospect: 0, fuelc: 0, dock: 0, pod: 0, ecm: 0, rack: 0, cool: 0, plate: 0, racks: 0, tank: 0, thrust: 0, engine: 0, boost: 0, drone: 0 }, missiles: 3, fuel: 7, hull: 90,
-    sys: '0,0', day: 1, kills: 0, wanted: 0, jumps: 0, earned: 0, seen: { '0,0': 1 }, dest: null, place: 'dock', taught: 0, opt: { easy: true, invert: false, sound: true, music: true }
+    sys: '0,0', day: 1, kills: 0, wanted: 0, jumps: 0, earned: 0, seen: { '0,0': 1 }, dest: null, place: 'dock', taught: 0, tally: { run: Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, '0')).join('') }, opt: { easy: true, invert: false, sound: true, music: true }
   };
   g.stock = GOODS.map((_, i) => stockOf(sysK(g.sys), i, g.day)); return g;
 }
-function load(txt) { try { const g = JSON.parse(txt); if (!g || g.v !== 1 || !SHIPS[g.ship] || !sysK(g.sys)) return null; const f = fresh(); return { ...f, ...g, eq: { ...f.eq, ...g.eq }, opt: { ...f.opt, ...g.opt } }; } catch (e) { return null; } }
+function load(txt) { try { const g = JSON.parse(txt); if (!g || g.v !== 1 || !SHIPS[g.ship] || !sysK(g.sys)) return null; const f = fresh(); if (!g.tally || typeof g.tally !== 'object' || !g.tally.run) g.tally = { run: 'first', kills: +g.kills || 0, jumps: +g.jumps || 0, earned: Math.round(+g.earned) || 0 }; /* saves from before records began */ return { ...f, ...g, eq: { ...f.eq, ...g.eq }, opt: { ...f.opt, ...g.opt } }; } catch (e) { return null; } }
 function save() {
   if (!G || mode === 'dead') return;
   if (mode === 'space') G.at = F.hidden ? null : [...F.pos.toArray(), ...F.q.toArray()].map(n => +n.toFixed(4));
@@ -33,15 +33,15 @@ function flash(c = '#fff', o = 1, t = .7) { const f = $('flash'); f.style.transi
 function show(m) { mode = m; for (const [k, id] of [['title', 'title'], ['space', 'fly'], ['dock', 'dock']]) $(id).hidden = k !== m; if (m !== 'dock') $('chart').hidden = true; resize(); }
 function launch() {
   net.launched(); G.place = 'space'; if (F.sys !== here() || F.hidden) setSystem(here()); else clearSpace();
-  F.t = 0; refreshShip(); placeLaunch(); show('space'); setThr(); flash('#04100f', 1, 1.1); Snd.dock(); $('ecm').hidden = !G.eq.ecm;
+  F.t = 0; F.streak = 0; refreshShip(); placeLaunch(); show('space'); setThr(); flash('#04100f', 1, 1.1); Snd.dock(); $('ecm').hidden = !G.eq.ecm;
   const h = nextHop(); say(h && h.s ? `Clear of the station. Next stop ${h.s.name}.` : 'Clear of the station.'); save();
 }
 /* Notes how a contract ended, for the box shown when docking and the list on the Work tab. how: done, late or lost. */
 function ended(c, pay, how) { const e = { t: c.title, k: c.kind, to: c.to, pay, how, day: Math.floor(G.day) }; G.log = [e, ...(Array.isArray(G.log) ? G.log : [])].slice(0, 8); return e; }
 function docked(manual) {
-  const bonus = manual ? 25 : 0; if (F.auto && !G.eq.dock) G.cr = Math.max(0, G.cr - 10); G.cr += bonus; Snd.dock(); flash('#04100f', 1, 1.2); clearSpace();
+  const bonus = manual ? 25 : 0; if (F.auto && !G.eq.dock) G.cr = Math.max(0, G.cr - 10); G.cr += bonus; record('docks'); if (manual) record('manual'); Snd.dock(); flash('#04100f', 1, 1.2); clearSpace();
   G.place = 'dock'; G.at = null; const got = [];
-  G.haul = G.haul.filter(c => { if (c.kind === 'bounty' || c.to !== G.sys) { if (daysLeft(c) > -20) return true; got.push(ended(c, 0, 'lost')); return false; } const late = daysLeft(c) < 0, pay = Math.round(c.pay * (late ? .4 : 1)); G.cr += pay; G.earned += pay; got.push(ended(c, pay, late ? 'late' : 'done')); return false; });
+  G.haul = G.haul.filter(c => { if (c.kind === 'bounty' || c.to !== G.sys) { if (daysLeft(c) > -20) return true; got.push(ended(c, 0, 'lost')); record('missed'); return false; } const late = daysLeft(c) < 0, pay = Math.round(c.pay * (late ? .4 : 1)); G.cr += pay; G.earned += pay; got.push(ended(c, pay, late ? 'late' : 'done')); record(c.kind === 'haul' ? 'hauls' : 'parcels'); record('hauled', c.t || 0); if (late) record('late'); record('jobcr', pay); record('earned', pay); recordBest('bestjob', pay); return false; });
   if (G.dest === G.sys) G.dest = null;
   UI.tab = 'home'; net.docked(); show('dock'); drawDock(false); save();
   net.report();
@@ -49,9 +49,9 @@ function docked(manual) {
 }
 function doJump() {
   const k = F.jump.k, to = sysK(k), from = here(), wasVoid = F.hidden;
-  if (!wasVoid) { G.fuel = Math.max(0, G.fuel - dist(from, to)); G.day += 1 + dist(from, to) * .3; G.jumps++; }
+  if (!wasVoid) { G.fuel = Math.max(0, G.fuel - dist(from, to)); G.day += 1 + dist(from, to) * .3; G.jumps++; record('jumps'); record('ly', dist(from, to)); recordBest('longest', dist(from, to) * 10); recordBest('farthest', Math.hypot(to.x, to.y)); }
   if (G.wanted && Math.random() < .3) G.wanted--;
-  F.jump = null; mode = 'jump'; F.tun = 0; F.trap = !wasVoid && G.jumps > 9 && Math.random() < .045; G.sys = k; Snd.jump(); if (navigator.vibrate) try { navigator.vibrate([30, 50, 80]); } catch (e) {}
+  F.jump = null; mode = 'jump'; F.tun = 0; F.trap = !wasVoid && G.jumps > 9 && Math.random() < .045; if (F.trap) record('traps'); G.sys = k; Snd.jump(); if (navigator.vibrate) try { navigator.vibrate([30, 50, 80]); } catch (e) {}
   const a = SKIES[from.sky], b = SKIES[to.sky]; tunnelMat.uniforms.a.value.set(a[1]); tunnelMat.uniforms.b.value.set(b[2]); $('msg').innerHTML = ''; F.live = false; $('fly').hidden = true;
 }
 function arrive() {
@@ -62,7 +62,7 @@ function arrive() {
 }
 const refreshShield = () => { F.shield = Math.max(F.shield, maxShield() * .7); };
 function die() {
-  mode = 'dead'; boom(F.pos.clone().add(fwd(F.q).multiplyScalar(40)), 40); flash('#ff6f52', .9, 1.6); $('fly').hidden = true; Snd.engine(0, 0, false);
+  mode = 'dead'; record('lost'); if (G.eq.pod) record('pods'); boom(F.pos.clone().add(fwd(F.q).multiplyScalar(40)), 40); flash('#ff6f52', .9, 1.6); $('fly').hidden = true; Snd.engine(0, 0, false);
   setTimeout(() => {
     if (G.eq.pod) {
       const lost = holdUsed(); G.hold.fill(0); G.paid.fill(0); G.haul = G.haul.filter(c => !c.t); G.eq.pod = 0; G.hull = ship().hull; G.fuel = ship().range; G.missiles = 0; G.place = 'dock'; G.at = null; F.trap = false;
@@ -100,7 +100,7 @@ function sheet(k, d) {
 function closeSheet() { $('sheet').hidden = true; UI.sheet = null; paused = false; }
 const SH = {
   close() { closeSheet(); if (mode === 'dock') drawDock(); }, help() { sheet('help'); }, newask() { sheet('newask'); }, paste() { sheet('paste'); }, copy() { sheet('copy'); },
-  chart() { closeSheet(); openChart(); }, pod() { toDock(); }, back() { G = load(dockCopy) || fresh(); toDock(); },
+  chart() { closeSheet(); openChart(); }, pod() { toDock(); }, back() { const t = G.tally; G = load(dockCopy) || fresh(); G.tally = t; toDock(); },
   newgo() { G = fresh(); mode = 'dock'; hopKey = ''; toDock(); },
   docopy() { const i = $('code'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(() => toast('Copied.')).catch(() => toast('Select the text and copy it.')); },
   loadcode() { let g = null; try { g = load(decodeURIComponent(escape(atob($('code').value.trim())))); } catch (e) {} if (!g) { toast('That code is not complete. Copy it again.'); return Snd.no(); } G = g; hopKey = ''; resume(); save(); }

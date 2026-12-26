@@ -8,7 +8,7 @@ export const fade = ms => 2 ** (-Math.max(0, ms) / HALF);
 /* Total tonnes pushed, to a price multiplier. One normal stock moves the price by about a third. */
 export const multiplier = (good, tonnes) => Math.min(HIGH, Math.max(LOW, Math.exp(PUSH * tonnes / STOCK[good])));
 
-export function galaxy({ db, now, need, lim }) {
+export function galaxy({ db, now, need, lim, st }) {
   const q = {
     trade: db.prepare('INSERT INTO trades VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING'),
     get: db.prepare('SELECT tonnes, at FROM pressure WHERE sys = ? AND good = ? AND pilot_id = ?'),
@@ -35,6 +35,7 @@ export function galaxy({ db, now, need, lim }) {
       const L = Object.entries(g); need(L.length && L.length <= STOCK.length && L.every(([k, n]) => /^\d{1,2}$/.test(k) && +k < STOCK.length && String(+k) === k && Number.isInteger(n) && n && Math.abs(n) <= 300), 400, 'bad_trade');
       transaction(db, () => {
         const t = now(); if (!q.trade.run(pilot.id, body.id, body.sys, JSON.stringify(g), t).changes) return; // a retry
+        st.traded(body.sys, L);
         for (const [k, n] of L) {
           const o = q.get.get(body.sys, +k, pilot.id), cap = STOCK[k]; // so no pilot alone moves a price by more than about a third
           q.set.run(body.sys, +k, pilot.id, Math.max(-cap, Math.min(cap, (o ? o.tonnes * fade(t - o.at) : 0) + n)), t);
@@ -45,7 +46,7 @@ export function galaxy({ db, now, need, lim }) {
     'POST /v1/dock': { auth: 1, body: 1, run({ pilot, body }) {
       need(cleanSys(body.sys), 400, 'bad_system'); if (body.sys === '0,0') return { first: false }; // everyone starts at Halden
       need(lim.hit('dock:' + pilot.id, 30, 36e5) && lim.hit('dockday:' + pilot.id, 200, DAY), 429, 'slow_down');
-      return { first: q.claim.run(body.sys, pilot.id, now()).changes === 1 };
+      return { first: transaction(db, () => { const won = q.claim.run(body.sys, pilot.id, now()).changes === 1; if (won) st.discovered(); return won; }) };
     } }
   };
 }

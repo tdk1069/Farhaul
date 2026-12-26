@@ -35,6 +35,7 @@ An internet connection is needed for the first load, because three.js and the Sa
 | File | What it holds |
 | --- | --- |
 | `index.html` | Page layout and styles |
+| `stats.html`, `stats.js` | The public statistics page |
 | `world.js` | Galaxy, prices, ships, equipment and contracts |
 | `models.js` | 3D shapes, sky, planets and stations |
 | `sound.js` | Synthesised sound and music |

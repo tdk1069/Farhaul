@@ -3,6 +3,7 @@ import { getSetting, transaction } from './db.js';
 import { cleanName, cleanReport, issueLink, issueToken, nameKey, normCode, oddity, sha } from './pilots.js';
 import { galaxy } from './galaxy.js';
 import { messages } from './messages.js';
+import { cleanTally, statistics } from './statistics.js';
 import { ipKey, limiter } from './limits.js';
 
 const HOUR = 36e5, MIN = 6e4, MAX_BODY = 8192, TOP = 20;
@@ -34,10 +35,10 @@ export function createApp({ db, origins, trustCf = false, maxPilots = 5000, bloc
     dropOldest: db.prepare('DELETE FROM tokens WHERE token_hash = (SELECT token_hash FROM tokens WHERE pilot_id = ? ORDER BY created_at LIMIT 1)')
   };
   const need = (ok, status, code) => { if (!ok) throw new Fail(status, code); };
-  let board = null, boardAt = 0;
+  let board = null, boardAt = 0; const st = statistics({ db, now });
 
   const routes = {
-    ...galaxy({ db, now, need, lim }), ...messages({ db, now, need, lim, blocked }),
+    ...st.routes, ...galaxy({ db, now, need, lim, st }), ...messages({ db, now, need, lim, blocked }),
     'POST /v1/join': { body: 1, run({ ip, body }) {
       need(getSetting(db, 'joins', 'open') === 'open', 403, 'closed');
       const name = cleanName(body.name, blocked); need(name, 400, 'bad_name');
@@ -58,14 +59,14 @@ export function createApp({ db, origins, trustCf = false, maxPilots = 5000, bloc
       });
     } },
     'POST /v1/link': { auth: 1, run({ pilot }) { need(lim.hit('link:' + pilot.id, 10, HOUR), 429, 'slow_down'); return { code: issueLink(db, pilot.id, now()), minutes: 10 }; } },
-    'POST /v1/leave': { auth: 1, run({ pilot }) { q.del.run(pilot.id); board = null; return { ok: true }; } },
+    'POST /v1/leave': { auth: 1, run({ pilot }) { q.del.run(pilot.id); board = null; st.stale(); return { ok: true }; } },
     'POST /v1/report': { auth: 1, body: 1, run({ pilot, body }) {
       need(lim.hit('report:' + pilot.id, 6, MIN), 429, 'slow_down');
       const r = cleanReport(body), at = now(); need(r, 400, 'bad_report');
       transaction(db, () => {
         const prev = q.stats.get(pilot.id), odd = oddity(prev, r, at);
         if (!prev || r.credits > prev.best_credits || r.kills > prev.best_kills) board = null; // so players see their own news at once
-        q.report.run({ id: pilot.id, ...r, at }); q.seen.run(at, pilot.id); if (odd) q.flag.run(odd, at, pilot.id);
+        q.report.run({ id: pilot.id, ...r, at }); q.seen.run(at, pilot.id); if (odd) q.flag.run(odd, at, pilot.id); st.reported(pilot, prev, r, cleanTally(body.tally));
       });
       return { ok: true };
     } },

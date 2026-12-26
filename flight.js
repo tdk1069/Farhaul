@@ -166,20 +166,22 @@ function hurtEnt(e, dmg, byPlayer) {
     e.tgtP = true; if (e.st === 0 && rnd() < .05 + e.tier * .015) { e.st = 1; e.stT = 1.8; e.side = rv(1); }
   }
   if (e.hp > 0) return;
-  if (e.k === 'mis') { boom(e.pos, 6); return drop(e); }
+  if (e.k === 'mis') { if (byPlayer) record('shotdown'); boom(e.pos, 6); return drop(e); }
   boom(e.pos, e.r, e.role === 'alien' || e.role === 'mote' ? '#7affc8' : e.k === 'rock' ? '#c8a880' : '#ff8a50'); F.shake = Math.max(F.shake, clamp(1 - e.pos.distanceTo(F.pos) / 900, 0, .8));
   drop(e);
   if (e.k === 'rock') {
+    if (byPlayer) record('rocks');
     if (e.R > 26) for (let i = 0; i < 2; i++) spawnRock(e.pos.clone().add(rv(e.R * .5)), e.R * .48, rv(22));
     else if (byPlayer && rnd() < (G.eq.prospect ? .95 : .45)) spawnCan(e.pos, G.eq.prospect && rnd() < .16 ? 11 : 3, G.eq.prospect ? 2 : 1);
     return;
   }
   if (e.k !== 'ship') return;
   if (byPlayer) {
-    const r0 = rankOf(G.kills); if (e.hostile || e.role !== 'trader') G.kills++;
+    const r0 = rankOf(G.kills); if (e.hostile || e.role !== 'trader') { G.kills++; record('kills'); } record({ pirate: 'pirates', mark: 'marks', alien: 'hush', mote: 'motes', police: 'police', trader: 'traders' }[e.role]);
+    F.streak = (F.streak || 0) + 1; recordBest('bestrun', F.streak);
     let b = e.role === 'pirate' ? 35 + e.tier * 60 + Math.floor(rnd(25)) : e.role === 'alien' ? 900 : e.role === 'mote' ? 40 : 0;
-    if (b) { G.cr += b; G.earned += b; say(`${e.name} destroyed. Reward ${b} cr.`); }
-    if (e.contract) { const c = G.haul.find(c => c.id === e.contract); if (c) { c.done = true; G.cr += c.pay; G.earned += c.pay; G.haul = G.haul.filter(x => x !== c); ended(c, c.pay, 'done'); toast(`Contract done: ${c.title}. +${cr(c.pay)}`, 6000, true); Snd.ok(); } }
+    if (b) { G.cr += b; G.earned += b; record('rewards', b); record('earned', b); say(`${e.name} destroyed. Reward ${b} cr.`); }
+    if (e.contract) { const c = G.haul.find(c => c.id === e.contract); if (c) { c.done = true; G.cr += c.pay; G.earned += c.pay; record('bounties'); record('jobcr', c.pay); record('earned', c.pay); recordBest('bestjob', c.pay); G.haul = G.haul.filter(x => x !== c); ended(c, c.pay, 'done'); toast(`Contract done: ${c.title}. +${cr(c.pay)}`, 6000, true); Snd.ok(); } }
     const r1 = rankOf(G.kills); if (r1 > r0) setTimeout(() => say(`Promoted: ${RANKS[r1][1]}.`), 1600);
   }
   const n = e.role === 'alien' ? 2 : e.role === 'mote' ? 0 : e.role === 'trader' ? 1 + Math.floor(rnd(4)) : Math.floor(rnd(3));
@@ -189,7 +191,7 @@ function hurtMe(d, from) {
   if (mode !== 'space') return;
   F.hurtT = .4; F.shake = Math.max(F.shake, .35);
   if (F.shield > 0) { F.shield -= d; Snd.shield(); if (F.shield < 0) { d = -F.shield; F.shield = 0; } else d = 0; F.hurtC = '143,230,208'; }
-  if (d > 0) { G.hull -= d; F.hurtC = '255,80,50'; Snd.hull(); if (navigator.vibrate) try { navigator.vibrate(40); } catch (e) {} }
+  if (d > 0) { record('damage', Math.min(d, Math.max(0, G.hull))); G.hull -= d; F.hurtC = '255,80,50'; Snd.hull(); if (navigator.vibrate) try { navigator.vibrate(40); } catch (e) {} }
   if (from) F.from = from.clone();
   if (G.hull <= 0) die();
 }
@@ -283,7 +285,7 @@ function stepEnts(dt) {
         if (d < 420) { e.vel.lerp(_a.copy(F.pos).addScaledVector(fwd(F.q, _b), 20).sub(e.pos).normalize().multiplyScalar(110 + F.speed), dt * 5); }
         if (d < 36) {
           const room = holdMax() - holdUsed();
-          if (room >= 1) { const n = Math.min(room, e.t); G.hold[e.gi] += n; say(`Scooped ${n} t of ${e.name.toLowerCase()}.`); Snd.scoop(); drop(e); }
+          if (room >= 1) { const n = Math.min(room, e.t); G.hold[e.gi] += n; record('scooped', n); if (e.gi === 14) record('relics', n); say(`Scooped ${n} t of ${e.name.toLowerCase()}.`); Snd.scoop(); drop(e); }
           else { if (!e.full) say('Hold full.'); e.full = 1; e.vel.copy(rv(60)); }
         }
       } else if (e.k === 'rock' && d < e.R + 10 && mode === 'space') { hurtMe(10 + F.speed * .08, e.pos); F.pos.sub(e.pos).setLength(e.R + 22).add(e.pos); F.speed *= .3; }
@@ -310,7 +312,7 @@ function shoot(dt) {
   const L = LASERS[G.eq.laser];
   if (!F.fire || F.over || F.cd > 0 || F.auto) return;
   F.cd = L.rate; F.heat += L.heat; if (F.heat >= 100) { F.heat = 100; F.over = true; say('Laser overheated.', 1); Snd.no(); }
-  Snd.laser(G.eq.laser);
+  Snd.laser(G.eq.laser); record('shots');
   const f = fwd(F.q), as = G.opt.easy ? .026 : .011; let hit = null, hd = 2300;
   for (const e of F.ents) {
     if (e.dead || (e.k === 'mis' && e.own)) continue;
@@ -319,7 +321,7 @@ function shoot(dt) {
   }
   const end = hit ? hit.pos.clone().add(rv(hit.r * .25)) : F.pos.clone().addScaledVector(f, 3300);
   for (const s of [-1, 1]) beam(new V3(s * 7, -6, -8).applyQuaternion(F.q).add(F.pos), end, L.col, .32, L.rate < .1 ? .08 : .11);
-  if (hit) { Snd.hit(); for (let i = 0; i < 4; i++) puff(end, rv(rnd(10, 50)), rnd(.15, .4), rnd(3, 7), i % 2 ? '#fff0cc' : '#ff9a60'); hurtEnt(hit, L.dmg * clamp(1.25 - hd / 3000, .5, 1), true); F.hitT = .1; }
+  if (hit) { record('hits'); Snd.hit(); for (let i = 0; i < 4; i++) puff(end, rv(rnd(10, 50)), rnd(.15, .4), rnd(3, 7), i % 2 ? '#fff0cc' : '#ff9a60'); hurtEnt(hit, L.dmg * clamp(1.25 - hd / 3000, .5, 1), true); F.hitT = .1; }
 }
 function bump(d) {
   hurtMe(9 + d * .12, null); F.speed = 0; F.thr = 0; setThr(); Snd.hull(); say('Hull scraped. Back off and line up again.', 1);
@@ -358,6 +360,7 @@ function autopilot(dt) {
   }
 }
 function stepShip(dt) {
+  record('secs', dt);
   const S = ship();
   if (F.auto) autopilot(dt);
   else {
@@ -444,9 +447,9 @@ const CMD = {
     if (F.auto) return; const e = F.tgt;
     if (F.missiles() <= 0) { say('No missiles left.'); return Snd.no(); }
     if (typeof e === 'string' || !e || e.k === 'can' || e.dead) { say('Target a ship first.'); return Snd.no(); }
-    G.missiles--; spawnMissile(new V3(0, -8, -14).applyQuaternion(F.q).add(F.pos), F.q, e, true);
+    G.missiles--; record('missiles'); spawnMissile(new V3(0, -8, -14).applyQuaternion(F.q).add(F.pos), F.q, e, true);
   },
-  ecm() { if (!G.eq.ecm || F.ecm > 0) return Snd.no(); F.ecm = 8; Snd.jam(); let n = 0; for (const e of F.ents) if (e.k === 'mis') { n++; boom(e.pos, 7); drop(e); } $('flash').style.transition = 'none'; $('flash').style.opacity = .25; setTimeout(() => { $('flash').style.transition = 'opacity .5s'; $('flash').style.opacity = 0; }, 30); }
+  ecm() { if (!G.eq.ecm || F.ecm > 0) return Snd.no(); F.ecm = 8; record('jams'); Snd.jam(); let n = 0; for (const e of F.ents) if (e.k === 'mis') { n++; boom(e.pos, 7); drop(e); } $('flash').style.transition = 'none'; $('flash').style.opacity = .25; setTimeout(() => { $('flash').style.transition = 'opacity .5s'; $('flash').style.opacity = 0; }, 30); }
 };
 F.missiles = () => G.missiles;
 

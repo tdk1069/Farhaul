@@ -129,10 +129,10 @@ function yardTab(s) {
   ${EQUIP.map(e => `<div class="row"><div><b>${e.n}</b><p>${e.t}</p></div>${G.eq[e.id] ? '<span class="mint">Fitted</span>' : btn(e.id, e.cost, e.tl)}</div>`).join('')}`;
 }
 
-function buy(i, n) { const p = price(here(), i, G.day); n = Math.min(n, G.stock[i], holdMax() - holdUsed(), Math.floor(G.cr / p)); if (n < 1) return Snd.no(); G.cr -= n * p; G.stock[i] -= n; G.hold[i] += n; G.paid[i] += n * p; net.trade(i, n); Snd.tick(); }
+function buy(i, n) { const p = price(here(), i, G.day); n = Math.min(n, G.stock[i], holdMax() - holdUsed(), Math.floor(G.cr / p)); if (n < 1) return Snd.no(); G.cr -= n * p; G.stock[i] -= n; G.hold[i] += n; G.paid[i] += n * p; record('bought', n); record('spent', n * p); net.trade(i, n); Snd.tick(); }
 function sell(i, n) {
   const p = sellPrice(here(), i, G.day); n = Math.min(n, G.hold[i]); if (!p || n < 1) return 0;
-  const cost = G.paid[i] / G.hold[i] * n; G.paid[i] -= cost; G.hold[i] -= n; G.stock[i] += n; G.cr += n * p; net.trade(i, -n); if (n * p > cost) G.earned += n * p - cost; return Math.round(n * p - cost);
+  const cost = G.paid[i] / G.hold[i] * n; G.paid[i] -= cost; G.hold[i] -= n; G.stock[i] += n; G.cr += n * p; net.trade(i, -n); record('sold', n); record('sales', n * p); if (GOODS[i].bad) record('smuggled', n); if (n * p > cost) { G.earned += n * p - cost; record('profit', n * p - cost); record('earned', n * p - cost); recordBest('bestsale', n * p - cost); } return Math.round(n * p - cost);
 }
 const ACT = {
   tab(v) { UI.tab = v; UI.open = -1; UI.yard = null; if (v === 'chart') { const s = here(); CH.sel = G.dest || G.sys; const o = sysK(CH.sel); CH.x = (s.x + o.x) / 2; CH.y = (s.y + o.y) / 2 - 1.2; } Snd.tick(); drawDock(false); },
@@ -155,13 +155,13 @@ const ACT = {
   look(v) { UI.tab = 'chart'; const s = sysK(v), h = here(); CH.x = (s.x + h.x) / 2; CH.y = (s.y + h.y) / 2; CH.sel = v; },
   equip(id) {
     const e = EQUIP.find(e => e.id === id), c = id === 'laser' ? LASERS[G.eq.laser + 1].cost : id === 'shield' ? SHIELDS[G.eq.shield + 1].cost : e.cost;
-    if (G.cr < c) return Snd.no(); const hull = ship().hull; G.cr -= c; G.eq[id] = (G.eq[id] || 0) + 1; G.hull += ship().hull - hull; hopKey = ''; Snd.ok(); toast('Fitted.');
+    if (G.cr < c) return Snd.no(); const hull = ship().hull; G.cr -= c; G.eq[id] = (G.eq[id] || 0) + 1; G.hull += ship().hull - hull; record('gear'); record('gearcr', c); hopKey = ''; Snd.ok(); toast('Fitted.');
   },
   ship(v) { const k = Object.keys(SHIPS), i = k.indexOf(UI.yard || G.ship); UI.yard = k[(i + +v + k.length) % k.length]; Snd.tick(); },
   buyship(v) {
     const S = SHIPS[v], c = S.cost - Math.round(ship().cost * .7); if (G.cr < c) return;
     if (holdUsed() > holdOf(S)) { toast('Your cargo will not fit. Sell some first.'); return Snd.no(); }
-    G.cr -= c; G.ship = v; G.hull = ship().hull; G.fuel = ship().range; G.missiles = ship().miss; UI.yard = null; hopKey = ''; Snd.ok(); toast(`The ${S.n} is yours.`);
+    G.cr -= c; record('ships'); record('shipcr', Math.max(0, c)); G.ship = v; G.hull = ship().hull; G.fuel = ship().range; G.missiles = ship().miss; UI.yard = null; hopKey = ''; Snd.ok(); toast(`The ${S.n} is yours.`);
   },
   launch() { launch(); },
   settings() { sheet('settings'); }, online() { sheet('online'); }, notnow() { net.later(); }, pm(v) { net.pm(v); }, msgs() { net.msgs(); }, help() { sheet('help'); },

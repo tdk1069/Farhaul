@@ -97,6 +97,10 @@ const EQUIP = [
   { id: 'drone', n: 'Repair drones', cost: 12000, tl: 7, t: 'Mend the hull up to 80% between fights, as you fly.' }
 ];
 const SHIELDS = [{ n: 'Standard shields', m: 1, cost: 0 }, { n: 'Hardened shields', m: 1.5, cost: 3200, tl: 4 }, { n: 'Layered shields', m: 2.1, cost: 14000, tl: 7 }, { n: 'Bastion shields', m: 3, cost: 52000, tl: 9 }];
+/* The flight record: running totals in G.tally, sent with each report for the statistics page. Names are listed in server/src/statistics.js. */
+const record = (k, n = 1) => { if (G && G.tally && n > 0) G.tally[k] = (G.tally[k] || 0) + n; };
+const recordBest = (k, n) => { if (G && G.tally && n > (G.tally[k] || 0)) G.tally[k] = n; };
+
 const RANKS = [[0, 'Rookie'], [4, 'Drifter'], [14, 'Gunner'], [36, 'Hunter'], [90, 'Veteran'], [200, 'Ace'], [450, 'Legend of the Reach']];
 const rankOf = k => RANKS.reduce((a, r, i) => k >= r[0] ? i : a, 0);
 
