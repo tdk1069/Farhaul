@@ -52,14 +52,26 @@ const GOODS = [
   { n: 'Hush relics', b: 420, g: 0, q: 0 }
 ];
 
+/* In price order. tl: the tech level a station needs to sell it. big: how far the hangar camera stands back. */
 const SHIPS = {
-  wren:      { n: 'Wren', cost: 6000, hold: 20, speed: 165, shield: 70, hull: 90, range: 7, turn: 1.15, miss: 3, blurb: 'A stubby courier with folding wings. Honest, cheap to run, and yours.' },
-  kestrel:   { n: 'Kestrel', cost: 26000, hold: 16, speed: 240, shield: 130, hull: 120, range: 7, turn: 1.6, miss: 4, blurb: 'A light interceptor. Very little room for cargo, very little reason to run.' },
-  drover:    { n: 'Drover', cost: 42000, hold: 85, speed: 135, shield: 120, hull: 180, range: 7.5, turn: .85, miss: 3, blurb: 'A plain box hauler. Four times the hold and the handling of a barn.' },
-  heron:     { n: 'Heron', cost: 88000, hold: 50, speed: 190, shield: 160, hull: 160, range: 11, turn: 1.15, miss: 4, blurb: 'Long legs. Built for pilots who want to see what is out past the charts.' },
-  albatross: { n: 'Albatross', cost: 190000, hold: 190, speed: 140, shield: 220, hull: 320, range: 9, turn: .75, miss: 6, blurb: 'A wide-winged bulk freighter. Pirates can see it from two systems away.' },
-  shrike:    { n: 'Shrike', cost: 285000, hold: 60, speed: 265, shield: 300, hull: 280, range: 8.5, turn: 1.55, miss: 8, blurb: 'A warship with a cargo bay as an afterthought. The last ship most pilots buy.' }
+  wren:      { n: 'Wren', cost: 6000, tl: 1, hold: 20, speed: 165, shield: 70, hull: 90, range: 7, turn: 1.15, miss: 3, blurb: 'A stubby courier with folding wings. Honest, cheap to run, and yours.' },
+  finch:     { n: 'Finch', cost: 12000, tl: 2, hold: 26, speed: 195, shield: 80, hull: 95, range: 8, turn: 1.35, miss: 2, blurb: 'What a Wren wants to be when it grows up. Quicker, roomier and a little vain.' },
+  magpie:    { n: 'Magpie', cost: 18500, tl: 3, hold: 42, speed: 150, shield: 95, hull: 140, range: 7, turn: 1, miss: 3, blurb: 'A salvage boat with a wide mouth. Nobody asks where the cargo came from.' },
+  kestrel:   { n: 'Kestrel', cost: 26000, tl: 4, hold: 16, speed: 240, shield: 130, hull: 120, range: 7, turn: 1.6, miss: 4, blurb: 'A light interceptor. Very little room for cargo, very little reason to run.' },
+  swift:     { n: 'Swift', cost: 34000, tl: 5, hold: 12, speed: 310, shield: 95, hull: 85, range: 8.5, turn: 1.85, miss: 2, blurb: 'A racing hull with a licence plate. Nothing catches it. Nothing had better hit it, either.' },
+  drover:    { n: 'Drover', cost: 42000, tl: 3, hold: 85, speed: 135, shield: 120, hull: 180, range: 7.5, turn: .85, miss: 3, blurb: 'A plain box hauler. Four times the hold and the handling of a barn.' },
+  harrier:   { n: 'Harrier', cost: 64000, tl: 6, hold: 28, speed: 225, shield: 195, hull: 210, range: 7.5, turn: 1.45, miss: 6, blurb: 'A bounty hunter’s gunship. Pays for itself, if you do your part.' },
+  heron:     { n: 'Heron', cost: 88000, tl: 6, hold: 50, speed: 190, shield: 160, hull: 160, range: 11, turn: 1.15, miss: 4, blurb: 'Long legs. Built for pilots who want to see what is out past the charts.' },
+  petrel:    { n: 'Petrel', cost: 125000, tl: 7, hold: 36, speed: 215, shield: 185, hull: 175, range: 14, turn: 1.2, miss: 4, blurb: 'Carries the biggest jump drive in its class, and a kettle. Made for going first.' },
+  pelican:   { n: 'Pelican', cost: 150000, tl: 5, hold: 145, speed: 150, shield: 190, hull: 250, range: 8, turn: .8, miss: 4, big: 1.3, blurb: 'A deep-bellied freighter. Flies like a full bath, earns like a small bank.' },
+  albatross: { n: 'Albatross', cost: 190000, tl: 6, hold: 190, speed: 140, shield: 220, hull: 320, range: 9, turn: .75, miss: 6, big: 1.42, blurb: 'A wide-winged bulk freighter. Pirates can see it from two systems away.' },
+  osprey:    { n: 'Osprey', cost: 235000, tl: 8, hold: 110, speed: 200, shield: 265, hull: 290, range: 9.5, turn: 1.1, miss: 8, big: 1.15, blurb: 'An armed merchant. For cargo worth stealing and captains who object.' },
+  shrike:    { n: 'Shrike', cost: 285000, tl: 8, hold: 60, speed: 265, shield: 300, hull: 280, range: 8.5, turn: 1.55, miss: 8, blurb: 'A warship with a cargo bay as an afterthought. The last ship most pilots buy.' },
+  condor:    { n: 'Condor', cost: 460000, tl: 9, hold: 300, speed: 145, shield: 330, hull: 480, range: 9, turn: .7, miss: 8, big: 1.75, blurb: 'The largest hull that still fits through a docking slot. Harbourmasters look away.' },
+  phoenix:   { n: 'Phoenix', cost: 720000, tl: 11, hold: 90, speed: 290, shield: 420, hull: 390, range: 12, turn: 1.6, miss: 12, big: 1.2, blurb: 'Only a few yards can build one. Does everything, and looks pleased about it.' }
 };
+/* A ship's figures with the pilot's equipment aboard. */
+const fitted = (S, eq) => ({ ...S, range: +(S.range * (eq.tank ? 1.2 : 1)).toFixed(1), speed: Math.round(S.speed * (eq.engine ? 1.12 : 1)), turn: +(S.turn * (eq.thrust ? 1.15 : 1)).toFixed(2), hull: Math.round(S.hull * (eq.plate ? 1.35 : 1)), miss: S.miss + (eq.rack ? 3 : 0) });
 const LASERS = [
   { n: 'Pulse laser', dmg: 9, rate: .2, heat: 5, col: 0xff7a5c, cost: 0 },
   { n: 'Twin pulse', dmg: 15, rate: .19, heat: 6, col: 0xffa07a, cost: 2400 },
@@ -73,7 +85,16 @@ const EQUIP = [
   { id: 'fuelc', n: 'Sun skimmer', cost: 1400, tl: 3, t: 'Fly close to a star to refill your tank for nothing. Mind the heat.' },
   { id: 'dock', n: 'Docking computer', cost: 1800, tl: 3, t: 'Autodock with no tug fee, from anywhere near the station.' },
   { id: 'pod', n: 'Escape pod', cost: 2200, tl: 4, t: 'If the ship is lost you keep your money, rank and equipment. The cargo goes.' },
-  { id: 'ecm', n: 'Missile jammer', cost: 2600, tl: 4, t: 'One tap destroys every missile nearby. Recharges in eight seconds.' }
+  { id: 'rack', n: 'Missile rack', cost: 2400, tl: 4, t: 'Room for three more missiles. Fill it at the service bay.' },
+  { id: 'ecm', n: 'Missile jammer', cost: 2600, tl: 4, t: 'One tap destroys every missile nearby. Recharges in eight seconds.' },
+  { id: 'cool', n: 'Heat sink', cost: 3200, tl: 4, t: 'Lasers cool 40% faster, so you can hold the trigger longer.' },
+  { id: 'plate', n: 'Armour plating', cost: 3600, tl: 3, t: 'A third more hull, for when the shields are gone.' },
+  { id: 'racks', n: 'Cargo racks', cost: 4800, tl: 4, t: 'Another quarter more cargo space, on top of a hold extension.' },
+  { id: 'tank', n: 'Long-range tank', cost: 5200, tl: 5, t: 'Jump a fifth further. New routes, and fewer stops.' },
+  { id: 'thrust', n: 'Vector thrusters', cost: 5400, tl: 5, t: 'Turns 15% faster. Helps most in the big ships.' },
+  { id: 'engine', n: 'Tuned engines', cost: 6800, tl: 5, t: '12% more speed, in a fight or running from one.' },
+  { id: 'boost', n: 'Shield charger', cost: 8500, tl: 6, t: 'Shields recover twice as fast while you are under fire.' },
+  { id: 'drone', n: 'Repair drones', cost: 12000, tl: 7, t: 'Mend the hull up to 80% between fights, as you fly.' }
 ];
 const SHIELDS = [{ n: 'Standard shields', m: 1, cost: 0 }, { n: 'Hardened shields', m: 1.5, cost: 3200, tl: 4 }, { n: 'Layered shields', m: 2.1, cost: 14000, tl: 7 }, { n: 'Bastion shields', m: 3, cost: 52000, tl: 9 }];
 const RANKS = [[0, 'Rookie'], [4, 'Drifter'], [14, 'Gunner'], [36, 'Hunter'], [90, 'Veteran'], [200, 'Ace'], [450, 'Legend of the Reach']];

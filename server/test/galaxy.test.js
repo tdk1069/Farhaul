@@ -4,13 +4,14 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { cleanBody } from '../src/messages.js';
 import { multiplier, STOCK } from '../src/galaxy.js';
+import { SHIPS } from '../src/pilots.js';
 import { prune } from '../src/db.js';
 import { R, rig } from './rig.js';
 
 const crew = async (t, ...names) => { const r = await rig(t), T = {}; for (const n of names) { T[n] = await r.join(n); await r.call('POST', '/v1/report', { token: T[n], body: { ...R, jumps: 3 } }); } let i = 0;
   return { ...r, T, trade: (n, sys, goods, id = 'trade-000' + i++) => r.call('POST', '/v1/trade', { token: T[n], body: { id, sys, goods } }), at: async (n, ...k) => (await r.call('GET', '/v1/systems?at=' + encodeURIComponent(k.join(';')), { token: T[n] })).b.systems,
     send: (a, b, body) => r.call('POST', '/v1/message', { token: T[a], body: { to: b, body } }), mail: async n => (await r.call('GET', '/v1/messages', { token: T[n] })).b }; };
-const world = vm.runInNewContext(readFileSync(new URL('../../world.js', import.meta.url), 'utf8') + ';({ GOODS, sysAt, price, sellPrice, share: f => { shared = f; } })', {});
+const world = vm.runInNewContext(readFileSync(new URL('../../world.js', import.meta.url), 'utf8') + ';({ GOODS, SHIPS, sysAt, price, sellPrice, share: f => { shared = f; } })', {});
 
 test('a bulk sale lowers the price for others only, and recovers', async t => {
   const c = await crew(t, 'Ada', 'Bea'); assert.deepEqual(STOCK, [...world.GOODS.slice(0, 14).map(g => g.q)]);
@@ -31,6 +32,7 @@ test('retries count once, one pilot is capped, crowds hit the clamp, cheats drop
   assert.equal((await c.call('GET', '/v1/systems?at=1', { token: c.T.Dee })).s, 400); assert.equal((await c.call('GET', '/v1/systems?at=1,1')).s, 401);
   c.cli('resetprices'); assert.deepEqual(await c.at('Bea', '1,2'), {});
 });
+test('the server knows every ship', () => assert.deepEqual(SHIPS, [...Object.keys(world.SHIPS)]));
 test('buying and selling straight back never pays, at any shared price', () => {
   let n = 0; for (let x = -6; x <= 6; x++) for (let y = -6; y <= 6; y++) { const s = world.sysAt(x, y); if (!s) continue; for (let g = 0; g < 15; g++) for (const day of [1, 9, 30.5]) for (const m of [.6, .77, 1, 1.21, 1.5]) { world.share(() => m); const p = world.price(s, g, day); if (p !== null) { n++; assert.ok(world.sellPrice(s, g, day) < p); } } }
   world.share(() => 1); assert.ok(n > 10000); assert.equal(multiplier(0, 0), 1);

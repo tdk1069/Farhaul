@@ -24,7 +24,8 @@ const fwd = (q, o = new V3()) => o.set(0, 0, -1).applyQuaternion(q);
 const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 const rv = r => new V3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(r);
 const lookQ = (from, to, up, o = new THREE.Quaternion()) => o.setFromRotationMatrix(_m.lookAt(from, to, up || _c.set(0, 1, 0)));
-const ship = () => SHIPS[G.ship];
+let shipIs = '', shipNow = null;
+const ship = () => { const e = G.eq, k = G.ship + (e.tank | 0) + (e.engine | 0) + (e.thrust | 0) + (e.plate | 0) + (e.rack | 0); if (k !== shipIs) { shipIs = k; shipNow = fitted(SHIPS[G.ship], e); } return shipNow; };
 const maxShield = () => ship().shield * SHIELDS[G.eq.shield].m;
 const km = d => d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(d < 10000 ? 1 : 0) + ' km';
 
@@ -110,7 +111,7 @@ function spawnShip(role, pos, tier = 0, name) {
   let kind = KIND[tier], paint = 'pirate', e = { k: 'ship', role, tier, r: 16, turn: .75 + tier * .1, spd: 105 + tier * 17, acc: .36 + tier * .07, dmg: 5 + tier * 2.1, rate: 1.05 - tier * .07, cd: rnd(1, 2.5), st: 0, stT: 0, side: rv(1), v: 90, name: name || 'Pirate', hostile: role === 'pirate' || role === 'mark' };
   e.hp = HP[tier];
   if (role === 'mark') { paint = 'mark'; kind = tier > 2 ? 'shrike' : 'kestrel'; e.hp *= 1.7; e.acc += .06; }
-  if (role === 'trader') { kind = pick(Math.random, ['barge', 'barge', 'drover', 'albatross']); paint = 'trader'; e.name = 'Trader'; e.hp = 130; e.spd = 95; e.turn = .35; e.r = 26; e.dest = rnd() < .5 ? new V3(0, 0, 800) : pos.clone().add(rv(40000)); }
+  if (role === 'trader') { kind = pick(Math.random, ['barge', 'barge', 'drover', 'albatross', 'pelican', 'magpie', 'finch']); paint = 'trader'; e.name = 'Trader'; e.hp = 130; e.spd = 95; e.turn = .35; e.r = 26; e.dest = rnd() < .5 ? new V3(0, 0, 800) : pos.clone().add(rv(40000)); }
   if (role === 'police') { kind = 'kestrel'; paint = 'police'; e.name = 'Patrol'; e.hp = 170; e.spd = 190; e.acc = .55; e.dmg = 9; e.turn = 1.2; }
   if (role === 'alien') { kind = 'hush'; paint = 'alien'; e.name = 'Hush'; e.hp = 340; e.r = 26; e.spd = 150; e.dmg = 15; e.acc = .5; e.hostile = true; e.turn = .7; }
   if (role === 'mote') { kind = 'mote'; paint = 'alien'; e.name = 'Mote'; e.hp = 26; e.r = 11; e.spd = 185; e.dmg = 4; e.acc = .4; e.hostile = true; e.turn = 1.5; }
@@ -399,8 +400,9 @@ function stepShip(dt) {
   stationCollide();
   if (mode !== 'space') return;
   shoot(dt);
-  F.heat = Math.max(0, F.heat - dt * (F.over ? 34 : F.fire ? 8 : 27)); if (F.over && F.heat < 25) F.over = false;
-  F.shield = Math.min(maxShield(), F.shield + dt * (hostileNear() ? 1.4 + .006 * maxShield() : .16 * maxShield())); F.ecm = Math.max(0, F.ecm - dt);
+  F.heat = Math.max(0, F.heat - dt * (F.over ? 34 : F.fire ? 8 : 27) * (G.eq.cool ? 1.4 : 1)); if (F.over && F.heat < 25) F.over = false;
+  F.shield = Math.min(maxShield(), F.shield + dt * (hostileNear() ? (1.4 + .006 * maxShield()) * (G.eq.boost ? 2 : 1) : .16 * maxShield())); F.ecm = Math.max(0, F.ecm - dt);
+  if (G.eq.drone && G.hull < S.hull * .8 && !hostileNear()) G.hull = Math.min(S.hull * .8, G.hull + dt * .008 * S.hull);
   // things happen while you travel
   if (F.hidden) {
     F.voidT += dt;
@@ -551,6 +553,6 @@ function drawHud() {
   bar(2, 0, 'Heat', F.heat / 100, F.over ? HOT : '#f2b48a');
   bar(0, 1, F.cr > 2 ? 'Cruise' : 'Speed', F.cr > 2 ? F.cr / 32 : F.speed / S.speed, F.cr > 2 ? '#fff' : MINT);
   bar(1, 1, 'Fuel', G.fuel / S.range, G.fuel < 2 ? HOT : '#e8cf9a', '');
-  { const y = top + 34 + 2 * gap; text('Missiles', RL, y, 'left', '#c2d4cc', 13); const k = Math.max(S.miss, 1), w = (Rr - RL) / k; for (let i = 0; i < S.miss; i++) { hx.fillStyle = i < G.missiles ? HOT : '#04100f'; hx.fillRect(RL + i * w, y + 6, w - 3, 8); } }
+  { const y = top + 34 + 2 * gap; text('Missiles', RL, y, 'left', '#c2d4cc', 13); const k = Math.max(S.miss, 1), w = (Rr - RL) / k; for (let i = 0; i < S.miss; i++) { hx.fillStyle = i < G.missiles ? HOT : '#04100f'; hx.fillRect(RL + i * w, y + 6, w - Math.min(3, w * .35), 8); } }
 }
 const cap1 = s => s[0].toUpperCase() + s.slice(1);

@@ -31,8 +31,9 @@ export function issueLink(db, pilotId, now, minutes = 10) {
 }
 
 export const cleanSys = s => typeof s === 'string' && /^(0|-?[1-9]\d{0,4}),(0|-?[1-9]\d{0,4})$/.test(s);
-const SHIPS = ['wren', 'kestrel', 'drover', 'heron', 'albatross', 'shrike'];
+const SHIPS = ['wren', 'finch', 'magpie', 'kestrel', 'swift', 'drover', 'harrier', 'heron', 'petrel', 'pelican', 'albatross', 'osprey', 'shrike', 'condor', 'phoenix']; // SHIPS in world.js; a test checks they match
 const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+export { SHIPS };
 export function cleanReport(b) {
   if (!int(b.credits, 1e12) || !int(b.kills, 1e7) || !int(b.systems, 1e6) || !int(b.jumps, 1e7)) return null;
   if (!SHIPS.includes(b.ship) || !cleanSys(b.sys)) return null;

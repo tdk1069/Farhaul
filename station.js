@@ -4,7 +4,8 @@
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const cr = n => Math.round(n).toLocaleString('en-GB') + ' cr';
 const here = () => sysK(G.sys);
-const holdMax = () => Math.round(ship().hold * (G.eq.hold ? 1.25 : 1));
+const holdOf = S => Math.round(S.hold * (1 + (G.eq.hold ? .25 : 0) + (G.eq.racks ? .25 : 0)));
+const holdMax = () => holdOf(ship());
 const holdUsed = () => G.hold.reduce((a, b) => a + b, 0) + G.haul.reduce((a, c) => a + c.t, 0);
 const daysLeft = c => c.due - Math.floor(G.day);
 
@@ -99,11 +100,11 @@ const offers = () => contractsAt(here(), G.day, rankOf(G.kills), ship().hold).fi
 function yardTab(s) {
   const L = LASERS[G.eq.laser + 1], Sd = SHIELDS[G.eq.shield + 1], ltl = [0, 1, 5, 8][G.eq.laser + 1];
   const btn = (id, cost, tl) => s.tech < (tl || 0) ? `<span class="dim sm">Needs tech ${tl}</span>` : `<button data-a="equip" data-v="${id}" ${G.cr < cost ? 'disabled' : ''}>${cr(cost)}</button>`;
-  const v = UI.yard || G.ship, S = SHIPS[v], cur = SHIPS[G.ship], trade = Math.round(cur.cost * .7), pay = S.cost - trade, mx = k => Math.max(...Object.values(SHIPS).map(x => x[k])), av = s.tech >= { wren: 1, kestrel: 4, drover: 3, heron: 6, albatross: 6, shrike: 8 }[v];
-  const st = (n, k, u) => `<div>${n}<b>${S[k]}${u}</b><div class="bar"><i style="width:${S[k] / mx(k) * 100}%"></i></div></div>`;
-  return `<div class="two" style="grid-template-columns:52px 1fr 52px;align-items:center;text-align:center"><button data-a="ship" data-v="-1" aria-label="Previous ship">‹</button><div><h3 style="margin:0;font-size:24px">${S.n}</h3><span class="dim sm">${v === G.ship ? 'Your ship' : cr(S.cost)}</span></div><button data-a="ship" data-v="1" aria-label="Next ship">›</button></div>
-  <p style="margin-top:10px">${S.blurb}</p><div class="facts">${st('Hold', 'hold', ' t')}${st('Speed', 'speed', '')}${st('Shield', 'shield', '')}${st('Hull', 'hull', '')}${st('Jump range', 'range', ' ly')}${st('Agility', 'turn', '')}</div>
-  ${v === G.ship ? '' : av ? `<div class="wide"><button class="go" data-a="buyship" data-v="${v}" ${G.cr < pay ? 'disabled' : ''}>${pay > 0 ? 'Trade up for ' + cr(pay) : 'Trade down, get ' + cr(-pay)}</button><p class="dim sm">Includes ${cr(trade)} for your ${cur.n}. Your equipment moves across.</p></div>` : `<p class="dim">Not sold here. Try a more advanced system.</p>`}
+  const v = UI.yard || G.ship, S = SHIPS[v], cur = SHIPS[G.ship], trade = Math.round(cur.cost * .7), pay = S.cost - trade, fit = x => ({ ...fitted(x, G.eq), hold: holdOf(x), shield: Math.round(x.shield * SHIELDS[G.eq.shield].m) }), all = Object.values(SHIPS).map(fit), mx = k => Math.max(...all.map(x => x[k])), Y = fit(S), av = s.tech >= S.tl;
+  const st = (n, k, u) => `<div>${n}<b>${Y[k]}${u}</b><div class="bar"><i style="width:${Y[k] / mx(k) * 100}%"></i></div></div>`;
+  return `<div class="two" style="grid-template-columns:52px 1fr 52px;align-items:center;text-align:center"><button data-a="ship" data-v="-1" aria-label="Previous ship">‹</button><div><h3 style="margin:0;font-size:24px">${S.n}</h3><span class="dim sm">${v === G.ship ? 'Your ship' : cr(S.cost)}, ${Object.keys(SHIPS).indexOf(v) + 1} of ${all.length}</span></div><button data-a="ship" data-v="1" aria-label="Next ship">›</button></div>
+  <p style="margin-top:10px">${S.blurb}</p><div class="facts">${st('Hold', 'hold', ' t')}${st('Speed', 'speed', '')}${st('Shield', 'shield', '')}${st('Hull', 'hull', '')}${st('Jump range', 'range', ' ly')}${st('Agility', 'turn', '')}${st('Missiles', 'miss', '')}</div><p class="dim sm">Figures include the equipment you have fitted.</p>
+  ${v === G.ship ? '' : av ? `<div class="wide"><button class="go" data-a="buyship" data-v="${v}" ${G.cr < pay ? 'disabled' : ''}>${pay > 0 ? 'Trade up for ' + cr(pay) : 'Trade down, get ' + cr(-pay)}</button><p class="dim sm">Includes ${cr(trade)} for your ${cur.n}. Your equipment moves across.</p></div>` : `<p class="dim">Needs a station of tech ${S.tl} or better. ${esc(s.name)} is tech ${s.tech}.</p>`}
   <h3>Equipment</h3>
   <div class="row"><div><b>${L ? L.n : LASERS[G.eq.laser].n}</b><p>${L ? 'Replaces your ' + LASERS[G.eq.laser].n.toLowerCase() + '. Hits harder.' : 'The best there is. Fitted.'}</p></div>${L ? btn('laser', L.cost, ltl) : ''}</div>
   <div class="row"><div><b>${Sd ? Sd.n : SHIELDS[G.eq.shield].n}</b><p>${Sd ? `${Math.round(Sd.m / SHIELDS[G.eq.shield].m * 100 - 100)}% stronger than what you have.` : 'The best there is. Fitted.'}</p></div>${Sd ? btn('shield', Sd.cost, Sd.tl) : ''}</div>
@@ -136,13 +137,13 @@ const ACT = {
   look(v) { UI.tab = 'chart'; const s = sysK(v), h = here(); CH.x = (s.x + h.x) / 2; CH.y = (s.y + h.y) / 2; CH.sel = v; },
   equip(id) {
     const e = EQUIP.find(e => e.id === id), c = id === 'laser' ? LASERS[G.eq.laser + 1].cost : id === 'shield' ? SHIELDS[G.eq.shield + 1].cost : e.cost;
-    if (G.cr < c) return Snd.no(); G.cr -= c; G.eq[id] = (G.eq[id] || 0) + 1; Snd.ok(); toast('Fitted.');
+    if (G.cr < c) return Snd.no(); const hull = ship().hull; G.cr -= c; G.eq[id] = (G.eq[id] || 0) + 1; G.hull += ship().hull - hull; hopKey = ''; Snd.ok(); toast('Fitted.');
   },
   ship(v) { const k = Object.keys(SHIPS), i = k.indexOf(UI.yard || G.ship); UI.yard = k[(i + +v + k.length) % k.length]; Snd.tick(); },
   buyship(v) {
     const S = SHIPS[v], c = S.cost - Math.round(ship().cost * .7); if (G.cr < c) return;
-    if (holdUsed() > Math.round(S.hold * (G.eq.hold ? 1.25 : 1))) { toast('Your cargo will not fit. Sell some first.'); return Snd.no(); }
-    G.cr -= c; G.ship = v; G.hull = S.hull; G.fuel = S.range; G.missiles = S.miss; UI.yard = null; hopKey = ''; Snd.ok(); toast(`The ${S.n} is yours.`);
+    if (holdUsed() > holdOf(S)) { toast('Your cargo will not fit. Sell some first.'); return Snd.no(); }
+    G.cr -= c; G.ship = v; G.hull = ship().hull; G.fuel = ship().range; G.missiles = ship().miss; UI.yard = null; hopKey = ''; Snd.ok(); toast(`The ${S.n} is yours.`);
   },
   launch() { launch(); },
   settings() { sheet('settings'); }, online() { sheet('online'); }, notnow() { net.later(); }, pm(v) { net.pm(v); }, msgs() { net.msgs(); }, help() { sheet('help'); },

@@ -11,7 +11,7 @@ let dockCopy = store.get(KEYD);
 function fresh() {
   const g = {
     v: 1, cr: 150, ship: 'wren', hold: GOODS.map(() => 0), paid: GOODS.map(() => 0), stock: [], haul: [], log: [], taken: [],
-    eq: { laser: 0, shield: 0, hold: 0, scoop: 0, prospect: 0, fuelc: 0, dock: 0, pod: 0, ecm: 0 }, missiles: 3, fuel: 7, hull: 90,
+    eq: { laser: 0, shield: 0, hold: 0, scoop: 0, prospect: 0, fuelc: 0, dock: 0, pod: 0, ecm: 0, rack: 0, cool: 0, plate: 0, racks: 0, tank: 0, thrust: 0, engine: 0, boost: 0, drone: 0 }, missiles: 3, fuel: 7, hull: 90,
     sys: '0,0', day: 1, kills: 0, wanted: 0, jumps: 0, earned: 0, seen: { '0,0': 1 }, dest: null, place: 'dock', taught: 0, opt: { easy: true, invert: false, sound: true, music: true }
   };
   g.stock = GOODS.map((_, i) => stockOf(sysK(g.sys), i, g.day)); return g;
@@ -171,7 +171,7 @@ const hang = new THREE.Scene(), hCam = new THREE.PerspectiveCamera(34, 1, 1, 900
 function drawHangar(t) {
   const v = $('view'); if (v.hidden) return; const r = v.getBoundingClientRect(); if (r.height < 20) return;
   const k = UI.yard || G.ship; if (k !== hKind) { if (hShip) hang.remove(hShip); hShip = makeShip(k, 'player'); hang.add(hShip); hKind = k; }
-  hShip.rotation.y = t * .28 + 2.6; hShip.position.y = Math.sin(t * .8) * .5 - 1; const a = r.width / r.height, big = k === 'albatross' ? 1.42 : 1;
+  hShip.rotation.y = t * .28 + 2.6; hShip.position.y = Math.sin(t * .8) * .5 - 1; const a = r.width / r.height, big = SHIPS[k].big || 1;
   hCam.aspect = a; hCam.updateProjectionMatrix(); hCam.position.set(0, 26 * big, 84 * big); hCam.lookAt(0, -2, 0);
   R3.setScissorTest(true); R3.setScissor(r.left, H - r.bottom, r.width, r.height); R3.setViewport(r.left, H - r.bottom, r.width, r.height); R3.clear(); R3.render(hang, hCam); R3.setScissorTest(false); R3.setViewport(0, 0, W, H);
 }
