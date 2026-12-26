@@ -3,7 +3,7 @@
 
 let mode = 'title', paused = false, G = null;
 /* If a browser has cached an older page without net.js, carry on offline. */
-const net = typeof Net === 'undefined' ? { report() {}, pilots: () => '', invite: () => '', later() {}, docked() {}, launched() {}, claim() {}, version: () => 0, update() {}, upgrade() {}, resuming: () => false, trade() {}, look() {}, mood: () => '', found: () => '', pm() {}, msgs() {}, settings: () => '', sheets: {}, actions: {} } : Net;
+const net = typeof Net === 'undefined' ? { report() {}, pilots: () => '', invite: () => '', later() {}, docked() {}, launched() {}, claim() {}, version: () => '', update() {}, upgrade() {}, resuming: () => false, trade() {}, look() {}, mood: () => '', found: () => '', pm() {}, msgs() {}, settings: () => '', sheets: {}, actions: {} } : Net;
 const KEY = 'farhaul.save', KEYD = 'farhaul.dock';
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 let dockCopy = store.get(KEYD);
