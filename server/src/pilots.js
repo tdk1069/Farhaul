@@ -30,11 +30,12 @@ export function issueLink(db, pilotId, now, minutes = 10) {
   return code.slice(0, 4) + '-' + code.slice(4);
 }
 
+export const cleanSys = s => typeof s === 'string' && /^(0|-?[1-9]\d{0,4}),(0|-?[1-9]\d{0,4})$/.test(s);
 const SHIPS = ['wren', 'kestrel', 'drover', 'heron', 'albatross', 'shrike'];
 const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
 export function cleanReport(b) {
   if (!int(b.credits, 1e12) || !int(b.kills, 1e7) || !int(b.systems, 1e6) || !int(b.jumps, 1e7)) return null;
-  if (!SHIPS.includes(b.ship) || typeof b.sys !== 'string' || !/^(0|-?[1-9]\d{0,4}),(0|-?[1-9]\d{0,4})$/.test(b.sys)) return null;
+  if (!SHIPS.includes(b.ship) || !cleanSys(b.sys)) return null;
   return { credits: b.credits, kills: b.kills, systems: b.systems, jumps: b.jumps, ship: b.ship, sys: b.sys };
 }
 

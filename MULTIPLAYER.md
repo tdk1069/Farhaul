@@ -1,6 +1,6 @@
 # Farhaul multiplayer: handoff for Claude Code
 
-Read this first, then the code. You are adding multiplayer to an existing, working single-player browser game. You have access to the owner's homelab, Cloudflare account and domain; the session that built the game did not. Phase 1 is built and lives in `server/` and `net.js`; `server/README.md` covers running it. Phases 2 and 3 have not been started.
+Read this first, then the code. You are adding multiplayer to an existing, working single-player browser game. You have access to the owner's homelab, Cloudflare account and domain; the session that built the game did not. Phase 1 is built and lives in `server/` and `net.js`; `server/README.md` covers running it. Phase 2 is built too: shared prices, first discoveries and private messages between pilots. Phase 3 has not been started.
 
 ## Goal
 
@@ -117,25 +117,27 @@ Phone browser
 
 **Done when** one player's bulk sale visibly lowers the price for another, and it recovers over time.
 
-**Shared prices.** Leave each player's day alone. The server keeps one number per system and commodity, `impact`, which multiplies the normal price:
+**Shared prices.** Each player's day is left alone. The server keeps how many tonnes each pilot has pushed each good at each system, and turns the total into a multiplier on the normal price:
 
-- A purchase nudges it up and a sale nudges it down, scaled by tonnes against the commodity's normal stock (`GOODS[i].q`).
-- Clamp to 0.6 to 1.5. Decay towards 1 with a half-life of about 12 real hours, calculated on read rather than by a timer.
-- In the client, apply it inside `price()` from a synchronous cache that defaults to 1. `sellPrice()`, the chart and the broker's tip then follow automatically.
-- Fetch when arriving, when docking and when a destination is chosen. Freeze the values while docked so prices don't move under the player's finger.
-- Make sure buying and immediately selling back can never make a profit. Test this.
+- One normal stock (`GOODS[i].q`) moves the price by about a third. That is also the most one pilot can do. The total is clamped to 0.6 to 1.5 and has a 12 hour half-life, worked out on read.
+- **A pilot never sees the effect of their own trades.** With one shared number, anyone could buy, relaunch, dock and sell back at the price they had just raised.
+- `price()` in `world.js` multiplies by `shared()`, which is always 1 unless `net.js` replaces it. Prices at the current station are fixed from docking to launch, even across a reload.
+- Trades are netted while docked and sent once at launch, with an id so retries don't count twice.
+- Hidden and revoked pilots have no effect on prices.
 
-**Station messages.** Up to 140 characters, one per pilot per station, expiring after 14 days. The owner can delete any from the CLI.
+**First discovery.** The first pilot to dock at a system is named on its chart card. Halden does not count, as everyone starts there.
 
-**First discovery.** Record the first pilot to dock at each system and show it on the chart card.
+**Messages.** Private, between two pilots, up to 140 characters, kept 30 days. (This replaced messages left at stations.) No links; words in `BLOCKED_WORDS` are refused; three messages to a stranger until they answer; block, report and an off switch. The owner's CLI shows only reported messages.
 
 **Player bounties (optional).** One pilot stakes credits on another. It needs phase 3 to be claimable, so leave it until then.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /v1/system/:key` | Impacts, messages, discoverer |
-| `POST /v1/trade` | System, commodity, signed tonnes, unique id so retries don't count twice |
-| `POST /v1/message` | Leave or replace a message |
+| `GET /v1/systems?at=0,0;1,2` | Price multipliers and discoverer for up to 80 systems |
+| `POST /v1/trade` | Id, system and signed tonnes for each good |
+| `POST /v1/dock` | Claim a first discovery |
+| `GET /v1/messages`, `POST /v1/message` | Read and send |
+| `POST /v1/messages/read`, `/block`, `/inbox` | Mark read, block or report, turn messages on or off |
 
 ## Phase 3: fly together
 
@@ -160,10 +162,11 @@ pilots(id, name, name_key UNIQUE, created_at, last_seen, revoked, hidden, flag, 
 tokens(token_hash PRIMARY KEY, pilot_id, created_at)
 link_codes(code_hash PRIMARY KEY, pilot_id, expires_at)
 stats(pilot_id PRIMARY KEY, credits, kills, systems, jumps, ship, sys, best_credits, best_kills, updated_at)
-impacts(sys, good, value, updated_at, PRIMARY KEY(sys, good))
-trades(id PRIMARY KEY, pilot_id, sys, good, tonnes, at)
-messages(pilot_id, sys, body, at, PRIMARY KEY(pilot_id, sys))
+pressure(sys, good, pilot_id, tonnes, at, PRIMARY KEY(sys, good, pilot_id))
+trades(pilot_id, id, sys, goods, at, PRIMARY KEY(pilot_id, id))
 discoveries(sys PRIMARY KEY, pilot_id, at)
+messages(id PRIMARY KEY, from_id, to_id, body, at, read_at, reported_at)
+blocks(pilot_id, blocked_id, PRIMARY KEY(pilot_id, blocked_id))
 ```
 
 Use numbered migrations from the start. Prune old trades.

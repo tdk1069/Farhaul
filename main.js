@@ -3,7 +3,7 @@
 
 let mode = 'title', paused = false, G = null;
 /* If a browser has cached an older page without net.js, carry on offline. */
-const net = typeof Net === 'undefined' ? { report() {}, pilots: () => '', invite: () => '', later() {}, settings: () => '', sheets: {}, actions: {} } : Net;
+const net = typeof Net === 'undefined' ? { report() {}, pilots: () => '', invite: () => '', later() {}, docked() {}, launched() {}, trade() {}, look() {}, mood: () => '', found: () => '', pm() {}, msgs() {}, settings: () => '', sheets: {}, actions: {} } : Net;
 const KEY = 'farhaul.save', KEYD = 'farhaul.dock';
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 let dockCopy = store.get(KEYD);
@@ -32,7 +32,7 @@ function flash(c = '#fff', o = 1, t = .7) { const f = $('flash'); f.style.transi
 /* ---------- moving between places ---------- */
 function show(m) { mode = m; for (const [k, id] of [['title', 'title'], ['space', 'fly'], ['dock', 'dock']]) $(id).hidden = k !== m; if (m !== 'dock') $('chart').hidden = true; resize(); }
 function launch() {
-  G.place = 'space'; if (F.sys !== here() || F.hidden) setSystem(here()); else clearSpace();
+  net.launched(); G.place = 'space'; if (F.sys !== here() || F.hidden) setSystem(here()); else clearSpace();
   F.t = 0; refreshShip(); placeLaunch(); show('space'); setThr(); flash('#04100f', 1, 1.1); Snd.dock(); $('ecm').hidden = !G.eq.ecm;
   const h = nextHop(); say(h && h.s ? `Clear of the station. Next stop ${h.s.name}.` : 'Clear of the station.'); save();
 }
@@ -41,7 +41,7 @@ function docked(manual) {
   G.place = 'dock'; G.at = null; const got = [];
   G.haul = G.haul.filter(c => { if (c.kind === 'bounty' || c.to !== G.sys) return daysLeft(c) > -20; const late = daysLeft(c) < 0, pay = Math.round(c.pay * (late ? .4 : 1)); G.cr += pay; G.earned += pay; got.push(`${c.title}: ${cr(pay)}${late ? ', late' : ''}`); return false; });
   if (G.dest === G.sys) G.dest = null;
-  UI.tab = 'home'; show('dock'); drawDock(false); save();
+  UI.tab = 'home'; net.docked(); show('dock'); drawDock(false); save();
   net.report();
   if (got.length) { Snd.ok(); sheet('paid', got); } else if (bonus) toast('Clean manual docking. Harbourmaster’s bonus: 25 cr.');
 }
@@ -56,7 +56,7 @@ function arrive() {
   const s = here(); setSystem(s, F.trap); refreshShield(); F.sprung = false; placeArrival(); F.t = 0; show('space'); setThr(); flash('#fff', .9, .9); Snd.drop();
   if (F.trap) { F.pos.set(0, 0, 0); G.sys = s.k; return; }
   const first = !G.seen[s.k]; G.seen[s.k] = 1; G.stock = GOODS.map((_, i) => stockOf(s, i, G.day));
-  say(`${s.name}. ${first ? 'First visit. ' : ''}${ECON[s.econ]}.`); save(); net.report();
+  say(`${s.name}. ${first ? 'First visit. ' : ''}${ECON[s.econ]}.`); save(); net.report(); net.look();
 }
 const refreshShield = () => { F.shield = Math.max(F.shield, maxShield() * .7); };
 function die() {
@@ -76,6 +76,7 @@ function resume() {
     if (G.at) { F.pos.fromArray(G.at); F.q.fromArray(G.at, 3); F.enc = { h: 0, b: 1 }; F.speed = 80; F.thr = .6; F.mark = G.haul.find(c => c.kind === 'bounty' && c.to === G.sys) || null; } else { G.stock = GOODS.map((_, i) => stockOf(here(), i, G.day)); G.seen[G.sys] = 1; placeArrival(); }
     F.t = 9; show('space'); setThr(); $('ecm').hidden = !G.eq.ecm; say(`${here().name}. You have control.`);
   } else { show('dock'); drawDock(false); }
+  net.look();
 }
 
 /* ---------- sheets ---------- */
@@ -103,7 +104,7 @@ const SH = {
   loadcode() { let g = null; try { g = load(decodeURIComponent(escape(atob($('code').value.trim())))); } catch (e) {} if (!g) { toast('That code is not complete. Copy it again.'); return Snd.no(); } G = g; hopKey = ''; resume(); save(); }
 };
 Object.assign(SH, net.actions);
-$('sheet').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) SH[b.dataset.s](); });
+$('sheet').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) SH[b.dataset.s](b.dataset.v); });
 $('sheet').addEventListener('change', e => { const k = e.target.dataset.o; if (!k) return; G.opt[k] = e.target.checked; Snd.init(); Snd.set(G.opt.sound); Snd.setMusic(G.opt.music); save(); });
 for (const id of ['dock', 'chart']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled || (id === 'dock' && b.closest('#chart'))) return; Snd.init(); ACT[b.dataset.a](b.dataset.v); if (mode === 'dock') { save(); if (b.dataset.a !== 'tab') drawDock(b.dataset.a !== 'look'); } else if (!$('chart').hidden) { chartInfo(); chartSize(); } });
 

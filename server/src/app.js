@@ -1,6 +1,8 @@
 import http from 'node:http';
 import { getSetting, transaction } from './db.js';
 import { cleanName, cleanReport, issueLink, issueToken, nameKey, normCode, oddity, sha } from './pilots.js';
+import { galaxy } from './galaxy.js';
+import { messages } from './messages.js';
 import { ipKey, limiter } from './limits.js';
 
 const HOUR = 36e5, MIN = 6e4, MAX_BODY = 8192, TOP = 20;
@@ -20,12 +22,13 @@ export function createApp({ db, origins, trustCf = false, maxPilots = 5000, bloc
       ON CONFLICT(pilot_id) DO UPDATE SET credits = excluded.credits, kills = excluded.kills, systems = excluded.systems, jumps = excluded.jumps,
       ship = excluded.ship, sys = excluded.sys, best_credits = max(best_credits, excluded.credits), best_kills = max(best_kills, excluded.kills), updated_at = excluded.updated_at`),
     flag: db.prepare('UPDATE pilots SET flag = ?, flagged_at = ? WHERE id = ?'),
-    top: db.prepare(`SELECT p.name, p.last_seen seen, s.best_credits credits, s.best_kills kills, s.systems, s.ship, s.sys FROM stats s JOIN pilots p ON p.id = s.pilot_id
+    top: db.prepare(`SELECT p.name, p.last_seen seen, s.best_credits credits, s.best_kills kills, s.systems, s.ship, s.sys, (SELECT count(*) FROM discoveries d WHERE d.pilot_id = p.id) found FROM stats s JOIN pilots p ON p.id = s.pilot_id
       WHERE p.hidden = 0 AND p.revoked = 0 ORDER BY s.best_credits DESC, s.best_kills DESC, p.id LIMIT ${TOP}`),
     total: db.prepare('SELECT count(*) n FROM stats s JOIN pilots p ON p.id = s.pilot_id WHERE p.hidden = 0 AND p.revoked = 0'),
     above: db.prepare(`SELECT count(*) n FROM stats s JOIN pilots p ON p.id = s.pilot_id WHERE p.hidden = 0 AND p.revoked = 0
       AND (s.best_credits, s.best_kills, -p.id) > (?, ?, ?)`),
     takeLink: db.prepare('DELETE FROM link_codes WHERE code_hash = ? AND expires_at > ? RETURNING pilot_id'),
+    unread: db.prepare('SELECT count(*) n FROM messages m WHERE to_id = ? AND read_at IS NULL AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.pilot_id = m.to_id AND b.blocked_id = m.from_id)'),
     pilot: db.prepare('SELECT * FROM pilots WHERE id = ?'),
     tokens: db.prepare('SELECT count(*) n FROM tokens WHERE pilot_id = ?'),
     dropOldest: db.prepare('DELETE FROM tokens WHERE token_hash = (SELECT token_hash FROM tokens WHERE pilot_id = ? ORDER BY created_at LIMIT 1)')
@@ -34,6 +37,7 @@ export function createApp({ db, origins, trustCf = false, maxPilots = 5000, bloc
   let board = null, boardAt = 0;
 
   const routes = {
+    ...galaxy({ db, now, need, lim }), ...messages({ db, now, need, lim, blocked }),
     'POST /v1/join': { body: 1, run({ ip, body }) {
       need(getSetting(db, 'joins', 'open') === 'open', 403, 'closed');
       const name = cleanName(body.name, blocked); need(name, 400, 'bad_name');
@@ -68,7 +72,7 @@ export function createApp({ db, origins, trustCf = false, maxPilots = 5000, bloc
     'GET /v1/board': { auth: 1, run({ pilot }) {
       if (!board || now() - boardAt > 5000) { board = { top: q.top.all(), total: q.total.get().n }; boardAt = now(); }
       const s = q.stats.get(pilot.id);
-      return { now: now(), ...board, me: { name: pilot.name, ...(s && { rank: q.above.get(s.best_credits, s.best_kills, -pilot.id).n + 1, credits: s.best_credits, kills: s.best_kills }) } };
+      return { now: now(), ...board, me: { name: pilot.name, unread: q.unread.get(pilot.id).n, ...(s && { rank: q.above.get(s.best_credits, s.best_kills, -pilot.id).n + 1, credits: s.best_credits, kills: s.best_kills }) } };
     } }
   };
 
@@ -82,7 +86,7 @@ export function createApp({ db, origins, trustCf = false, maxPilots = 5000, bloc
   });
 
   async function handle(req) {
-    const path = req.url.split('?')[0], origin = req.headers.origin;
+    const [path, search] = req.url.split('?'), origin = req.headers.origin;
     if (path === '/health') { db.prepare('SELECT 1').get(); return { ok: true }; }
     need(origin && origins.includes(origin), 403, 'origin');
     const ip = ipKey((trustCf && req.headers['cf-connecting-ip']) || req.socket.remoteAddress);
@@ -94,7 +98,7 @@ export function createApp({ db, origins, trustCf = false, maxPilots = 5000, bloc
       const t = /^Bearer ([\w-]{43})$/.exec(req.headers.authorization || ''); need(t, 401, 'signed_out');
       pilot = q.auth.get(sha(t[1])); need(pilot && !pilot.revoked, 401, 'signed_out');
     }
-    return r.run({ ip, pilot, body: r.body ? await readJson(req) : null });
+    return r.run({ ip, pilot, query: new URLSearchParams(search), body: r.body ? await readJson(req) : null });
   }
 
   const server = http.createServer({ requestTimeout: 10000, headersTimeout: 8000, maxHeaderSize: 16384 }, async (req, res) => {

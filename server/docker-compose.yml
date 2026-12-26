@@ -12,7 +12,7 @@ services:
   farhaul-server:
     <<: *hardening
     build: .
-    image: farhaul-server:1.0.0
+    image: farhaul-server:1.1.0
     environment:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://tdk1069.github.io}
       MAX_PILOTS: ${MAX_PILOTS:-5000}

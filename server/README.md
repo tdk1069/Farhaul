@@ -1,6 +1,6 @@
 # Farhaul server
 
-Pilots and the leaderboard. Node with its built-in SQLite, and no npm packages.
+Pilots, the leaderboard, shared prices, first discoveries and messages. Node with its built-in SQLite, and no npm packages.
 
 ## Run
 
@@ -25,7 +25,9 @@ The game server sits on an isolated network: it cannot reach the internet, the L
 docker compose exec farhaul-server node --no-warnings src/cli.js
 ```
 
-With no command it lists them all: `list`, `flagged`, `hide`, `show`, `rename`, `revoke`, `restore`, `delete`, `link`, `joins open|closed`, `backup`.
+With no command it lists them all: `list`, `flagged`, `hide`, `show`, `rename`, `revoke`, `restore`, `delete`, `link`, `joins open|closed`, `reports`, `handled`, `mute`, `unmute`, `undiscover`, `resetprices`, `backup`.
+
+Look at `reports` now and then: nothing alerts you to them. To upgrade, run `backup` first, then `docker compose --profile live up -d --build`; the database is migrated on start. Update the server before pushing a new version of the game.
 
 ## Backups
 

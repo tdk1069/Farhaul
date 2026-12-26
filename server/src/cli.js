@@ -13,6 +13,11 @@ const HELP = `Usage: node src/cli.js <command>
   delete <name>        remove the pilot and free the name
   link <name>          a sign-in code for a pilot who lost their device, valid 60 minutes
   joins open|closed    allow or stop new pilots
+  reports              messages that players have reported
+  handled <name>       clear the reports against a pilot
+  mute|unmute <name>   stop a pilot sending messages, or let them again
+  undiscover <name>    remove every first discovery a pilot has claimed
+  resetprices          put every market back to normal
   backup               write a backup now`;
 
 const path = process.env.DB_PATH || './data/farhaul.db', db = openDb(path), [cmd, a, b] = process.argv.slice(2);
@@ -36,6 +41,13 @@ const CMD = {
   restore() { set('UPDATE pilots SET revoked = 0 WHERE id = ?', 'restored; use "link" to let them back in'); },
   delete() { set('DELETE FROM pilots WHERE id = ?', 'deleted'); },
   link() { const p = find(); if (p.revoked) stop('Restore this pilot first'); console.log(`${p.name}: ${issueLink(db, p.id, Date.now(), 60)} (60 minutes, one use)`); },
+  reports() { console.table(db.prepare(`SELECT f.name "from", t.name "to", m.body, datetime(m.at / 1000, 'unixepoch') sent, f.muted FROM messages m JOIN pilots f ON f.id = m.from_id JOIN pilots t ON t.id = m.to_id
+    WHERE m.reported_at IS NOT NULL ORDER BY m.id DESC LIMIT 200`).all().map(r => ({ ...r }))); },
+  handled() { set('UPDATE messages SET reported_at = NULL WHERE from_id = ?', 'reports cleared'); },
+  mute() { set('UPDATE pilots SET muted = 1 WHERE id = ?', 'muted'); },
+  unmute() { set('UPDATE pilots SET muted = 0 WHERE id = ?', 'may send again'); },
+  undiscover() { set('DELETE FROM discoveries WHERE pilot_id = ?', 'discoveries removed'); },
+  resetprices() { db.exec('DELETE FROM pressure'); console.log('Every market is back to normal'); },
   joins() { if (!['open', 'closed'].includes(a)) stop(HELP); setSetting(db, 'joins', a); console.log('New pilots:', a); },
   backup() { console.log(backup(db, process.env.BACKUP_DIR || join(dirname(path), 'backups'))); }
 };

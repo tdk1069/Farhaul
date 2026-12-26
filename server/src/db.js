@@ -38,9 +38,11 @@ export function listBackups(dir) {
   try { return readdirSync(dir).filter(f => /^farhaul-\d{4}-\d\d-\d\d\.db$/.test(f)).sort(); } catch { return []; }
 }
 
-/* Names taken by people who never played are freed after 30 days. */
+/* Old trades and messages go, and names taken by people who never played are freed after 30 days. */
 export function prune(db, now = Date.now()) {
   db.prepare('DELETE FROM link_codes WHERE expires_at < ?').run(now);
+  for (const t of ['trades', 'pressure']) db.prepare(`DELETE FROM ${t} WHERE at < ?`).run(now - 7 * DAY); // 14 half-lives: nothing left
+  db.prepare('DELETE FROM messages WHERE at < ? AND (reported_at IS NULL OR reported_at < ?)').run(now - 30 * DAY, now - 90 * DAY);
   return db.prepare('DELETE FROM pilots WHERE revoked = 0 AND last_seen < ? AND id NOT IN (SELECT pilot_id FROM stats)').run(now - 30 * DAY).changes;
 }
 

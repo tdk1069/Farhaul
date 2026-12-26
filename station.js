@@ -18,7 +18,7 @@ function nextHop() {
   const d = dist(here(), hopVal.s);
   return { ...hopVal, d, err: d > G.fuel + .001 ? `Not enough fuel: ${hopVal.s.name} is ${d.toFixed(1)} ly away.` : null };
 }
-function setDest(k) { G.dest = k; hopKey = ''; save(); }
+function setDest(k) { G.dest = k; hopKey = ''; save(); net.look(k); }
 
 const UI = { tab: 'home', open: -1, yard: null, sheet: null };
 const TABS = [['home', 'Station'], ['market', 'Market'], ['work', 'Work'], ['chart', 'Chart'], ['yard', 'Yard']];
@@ -76,7 +76,7 @@ function marketTab(s) {
     if (p === null && !have) return '';
     const sp = sellPrice(s, i, G.day), op = dst ? sellPrice(dst, i, G.day + 2) : null, d = op === null || p === null ? null : op - p;
     const n = p === null ? 0 : Math.min(q, free, Math.floor(G.cr / p)), paid = have ? G.paid[i] / have : 0;
-    return `<button class="g" data-a="good" data-v="${i}" aria-expanded="${UI.open === i}"><span>${g.n}${g.bad ? '<small class="hot">Contraband</small>' : ''}${have ? `<small class="mint">You have ${have} t${paid ? `, paid ${Math.round(paid)}` : ''}</small>` : ''}</span><span>${q ? q + ' t' : '<span class="dim">none</span>'}</span><b>${p === null ? '–' : p}</b><span class="${d === null ? 'dim' : d > 0 ? 'mint' : 'hot'}">${dst ? (d === null ? 'banned' : (d > 0 ? '+' : '') + d) : ''}</span></button>` +
+    return `<button class="g" data-a="good" data-v="${i}" aria-expanded="${UI.open === i}"><span>${g.n}${g.bad ? '<small class="hot">Contraband</small>' : ''}${have ? `<small class="mint">You have ${have} t${paid ? `, paid ${Math.round(paid)}` : ''}</small>` : ''}${net.mood(s.k, i)}</span><span>${q ? q + ' t' : '<span class="dim">none</span>'}</span><b>${p === null ? '–' : p}</b><span class="${d === null ? 'dim' : d > 0 ? 'mint' : 'hot'}">${dst ? (d === null ? 'banned' : (d > 0 ? '+' : '') + d) : ''}</span></button>` +
       (UI.open === i ? `<div class="gx"><button class="go" data-a="buy" data-v="${i}|1" ${n ? '' : 'disabled'}>Buy 1</button><button class="go" data-a="buy" data-v="${i}|${n}" ${n ? '' : 'disabled'}>Buy ${n || 'max'}</button><button data-a="sell" data-v="${i}|1" ${have && sp ? '' : 'disabled'}>Sell 1</button><button data-a="sell" data-v="${i}|${have}" ${have && sp ? '' : 'disabled'}>Sell all</button></div>` : '');
   }).join('');
   const ev = eventAt(s, G.day), any = G.hold.some((h, i) => h && sellPrice(s, i, G.day));
@@ -106,10 +106,10 @@ function yardTab(s) {
   ${EQUIP.map(e => `<div class="row"><div><b>${e.n}</b><p>${e.t}</p></div>${G.eq[e.id] ? '<span class="mint">Fitted</span>' : btn(e.id, e.cost, e.tl)}</div>`).join('')}`;
 }
 
-function buy(i, n) { const p = price(here(), i, G.day); n = Math.min(n, G.stock[i], holdMax() - holdUsed(), Math.floor(G.cr / p)); if (n < 1) return Snd.no(); G.cr -= n * p; G.stock[i] -= n; G.hold[i] += n; G.paid[i] += n * p; Snd.tick(); }
+function buy(i, n) { const p = price(here(), i, G.day); n = Math.min(n, G.stock[i], holdMax() - holdUsed(), Math.floor(G.cr / p)); if (n < 1) return Snd.no(); G.cr -= n * p; G.stock[i] -= n; G.hold[i] += n; G.paid[i] += n * p; net.trade(i, n); Snd.tick(); }
 function sell(i, n) {
   const p = sellPrice(here(), i, G.day); n = Math.min(n, G.hold[i]); if (!p || n < 1) return 0;
-  const cost = G.paid[i] / G.hold[i] * n; G.paid[i] -= cost; G.hold[i] -= n; G.stock[i] += n; G.cr += n * p; if (n * p > cost) G.earned += n * p - cost; return Math.round(n * p - cost);
+  const cost = G.paid[i] / G.hold[i] * n; G.paid[i] -= cost; G.hold[i] -= n; G.stock[i] += n; G.cr += n * p; net.trade(i, -n); if (n * p > cost) G.earned += n * p - cost; return Math.round(n * p - cost);
 }
 const ACT = {
   tab(v) { UI.tab = v; UI.open = -1; UI.yard = null; if (v === 'chart') { const s = here(); CH.sel = G.dest || G.sys; const o = sysK(CH.sel); CH.x = (s.x + o.x) / 2; CH.y = (s.y + o.y) / 2 - 1.2; } Snd.tick(); drawDock(false); },
@@ -141,7 +141,7 @@ const ACT = {
     G.cr -= c; G.ship = v; G.hull = S.hull; G.fuel = S.range; G.missiles = S.miss; UI.yard = null; hopKey = ''; Snd.ok(); toast(`The ${S.n} is yours.`);
   },
   launch() { launch(); },
-  settings() { sheet('settings'); }, online() { sheet('online'); }, notnow() { net.later(); }, help() { sheet('help'); },
+  settings() { sheet('settings'); }, online() { sheet('online'); }, notnow() { net.later(); }, pm(v) { net.pm(v); }, msgs() { net.msgs(); }, help() { sheet('help'); },
   dest() { setDest(CH.sel); Snd.ok(); if (mode === 'space') closeChart(); else { UI.tab = 'home'; toast(`Course set for ${sysK(CH.sel).name}.`); } },
   centre() { const s = here(); CH.x = s.x; CH.y = s.y; CH.sel = G.sys; }, chartclose() { closeChart(); }, zoom(v) { CH.z = clamp(CH.z * +v, 5, 60); }
 };
@@ -178,7 +178,7 @@ function chartInfo() {
   let way = '', ok = false;
   if (s !== me) { const p = route(me, s, ship().range); ok = !!p; way = p ? `${d.toFixed(1)} ly, ${p.length - 1} jump${p.length > 2 ? 's' : ''}` : `${d.toFixed(1)} ly, out of reach for this ship`; }
   const best = s === me ? [] : GOODS.map((g, i) => { const p = price(me, i, G.day), o = sellPrice(s, i, G.day + 2); return { i, v: g.bad || !p || !o || (!stockOf(me, i, G.day) && !G.hold[i]) ? 0 : o - p }; }).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 3), ev = eventAt(s, G.day);
-  $('cinfo').innerHTML = `<h2>${esc(s.name)}</h2><p class="dim">${s === me ? 'You are here' : way}</p>
+  $('cinfo').innerHTML = `<h2>${esc(s.name)}</h2><p class="dim">${s === me ? 'You are here' : way}</p>${net.found(s.k)}
   <div class="facts" style="grid-template-columns:repeat(3,1fr);margin:10px auto"><div>Economy<b>${ECON[s.econ]}</b></div><div>Government<b>${GOV[s.gov].n}</b></div><div>Pirate risk<b class="${s.danger > .5 ? 'hot' : ''}">${DANGER(s.danger)}</b></div></div>
   <p class="sm">${best.length ? 'Carry from ' + esc(me.name) + ': ' + best.map(b => `${GOODS[b.i].n.toLowerCase()} <span class="mint">+${b.v}</span>`).join(', ') + '.' : s === me ? esc(s.text) : 'Nothing sold at ' + esc(me.name) + ' makes a profit there.'}${ev ? ` <span class="mint">${ev.t}</span>` : ''}</p>
   ${s === me ? '' : `<div class="wide" style="margin-top:12px"><button class="go" style="min-height:50px" data-a="dest" ${ok ? '' : 'disabled'}>${G.dest === s.k ? 'Course is set' : 'Set course'}</button></div>`}`;

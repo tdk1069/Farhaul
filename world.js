@@ -19,6 +19,8 @@ function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+/* Other pilots' effect on a price. Always 1 unless net.js says otherwise. */
+let shared = (key, gi) => 1;
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -187,7 +189,7 @@ function price(s, gi, day) {
   if (g.bad) m *= 1.25 - s.gov * .05;
   const e = eventAt(s, day);
   if (e && e.g === gi) m *= e.m;
-  return Math.max(2, Math.round(g.b * m));
+  return Math.max(2, Math.round(g.b * m * shared(s.k, gi)));
 }
 const sellPrice = (s, gi, day) => { const p = price(s, gi, day); return p === null ? null : Math.max(1, Math.floor(p * .96)); };
 function stockOf(s, gi, day) {
