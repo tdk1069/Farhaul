@@ -16,16 +16,34 @@ healthy() {
   echo; bad 'Not healthy after 40 seconds. Last log lines:'; dc logs --tail 20 farhaul-server; return 1
 }
 
+# Draws tab-separated lines as a table. The first line is the heading, unless called as "box plain".
+box() {
+  local rows=() w=() # a lone "None" is left bare
+  local c i n=0 line out l m t
+  while IFS= read -r line; do rows+=("$line"); done; [ ${#rows[@]} -gt 0 ] || return
+  [ "${rows[*]}" = None ] && { echo None; return; }
+  split() { c=(); local x=$1$'\t'; while [ -n "$x" ]; do c+=("${x%%$'\t'*}"); x=${x#*$'\t'}; done; }
+  for line in "${rows[@]}"; do split "$line"; for i in "${!c[@]}"; do ((${#c[i]} > ${w[i]:-0})) && w[i]=${#c[i]}; done; ((${#c[@]} > n)) && n=${#c[@]}; done
+  rule() { out=$1; for ((i = 0; i < n; i++)); do printf -v t '%*s' $((${w[i]:-0} + 2)) ''; out+=${t// /─}; ((i < n - 1)) && out+=$2; done; echo "$D$out$3$N"; }
+  rule ┌ ┬ ┐
+  for l in "${!rows[@]}"; do
+    split "${rows[l]}"; out=$D│$N; m=''; [ "$l" = 0 ] && [ "${1:-}" != plain ] && m=$B
+    for ((i = 0; i < n; i++)); do t=${c[i]:-}; printf -v t '%s%*s' "$t" $((${w[i]:-0} - ${#t})) ''; out+=" $m$t$N $D│$N"; done; echo "$out"
+    [ -n "$m" ] || [ "$l" = 0 ] && [ "${1:-}" != plain ] && rule ├ ┼ ┤
+  done
+  rule └ ┴ ┘
+}
+
 overview() {
-  echo "${B}Containers${N}"; dc ps -a --format 'table {{.Service}}\t{{.Image}}\t{{.Status}}'
-  local ids code; ids=$(dc ps -q); [ -n "$ids" ] && docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' $ids
+  echo "${B}Containers${N}"; { printf 'Service\tImage\tStatus\n'; dc ps -a --format '{{.Service}}\t{{.Image}}\t{{.Status}}'; } | box
+  local ids code; ids=$(dc ps -q); [ -n "$ids" ] && { printf 'Container\tCPU\tMemory\n'; docker stats --no-stream --format '{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' $ids; } | box
   code=$(curl -s -m 8 -o /dev/null -w '%{http_code}' "$URL"); echo; echo "${B}From the internet${N}"
   if [ "$code" = 200 ]; then good "Reachable ($URL)"; else bad "Not reachable: $URL answered $code"; fi
   up || return
   echo; echo "${B}Game${N}"
-  dc exec -T farhaul-server node --no-warnings - <<'JS'
+  dc exec -T farhaul-server node --no-warnings - <<'JS' | box plain
 const { DatabaseSync } = require('node:sqlite'), fs = require('node:fs'), d = new DatabaseSync('/data/farhaul.db', { readOnly: true });
-const n = (q, ...a) => d.prepare(q).get(...a).n, day = Date.now() - 864e5, row = (k, v) => console.log(k.padEnd(22) + v), dir = '/data/backups';
+const n = (q, ...a) => d.prepare(q).get(...a).n, day = Date.now() - 864e5, row = (k, v) => console.log(k + '\t' + v), dir = '/data/backups';
 row('Pilots', `${n('select count(*) n from pilots')} (${n('select count(*) n from pilots where last_seen > ?', day)} seen in 24 hours)`);
 row('New pilots', d.prepare("select value from settings where key = 'joins'").get()?.value ?? 'open');
 row('Reported messages', n('select count(*) n from messages where reported_at is not null'));
@@ -45,18 +63,31 @@ const { DatabaseSync } = require('node:sqlite'), d = new DatabaseSync('/data/far
 const P = d.prepare('select p.*, s.best_credits c, s.best_kills k, s.jumps j, s.ship from pilots p left join stats s on s.pilot_id = p.id order by s.best_credits desc, p.id').all();
 if (process.argv[2] === 'names') P.forEach(p => console.log(p.name));
 else {
-  const L = [['No.', 'Name', 'Credits', 'Kills', 'Jumps', 'Ship', 'Last seen (UTC)', 'Notes'], ...P.map((p, i) => [i + 1, p.name, (p.c ?? 0).toLocaleString('en-GB'), p.k ?? 0, p.j ?? 0, p.ship ?? '-', new Date(p.last_seen).toISOString().slice(0, 16).replace('T', ' '), ['hidden', 'muted', p.revoked && 'blocked', p.flag && 'flagged'].filter(x => x && (p[x] || x === 'blocked' || x === 'flagged')).join(', ')])].map(r => r.map(String));
-  const w = L[0].map((_, i) => Math.max(...L.map(r => r[i].length))); L.forEach(r => console.log(r.map((x, i) => x.padEnd(w[i])).join('  ').trimEnd()));
+  console.log(['No.', 'Name', 'Credits', 'Kills', 'Jumps', 'Ship', 'Last seen (UTC)', 'Notes'].join('\t'));
+  P.forEach((p, i) => console.log([i + 1, p.name, (p.c ?? 0).toLocaleString('en-GB'), p.k ?? 0, p.j ?? 0, p.ship ?? '-', new Date(p.last_seen).toISOString().slice(0, 16).replace('T', ' '), [p.hidden && 'hidden', p.muted && 'muted', p.revoked && 'blocked', p.flag && 'flagged: ' + p.flag].filter(Boolean).join(', ')].join('\t')));
 }
 JS
 }
-pilots() { up && roster; }
-moderation() { up || return; echo "${B}Reported messages${N}"; cli reports; echo "${B}Flagged pilots${N}"; cli flagged; }
+pilots() { up && roster | box; }
+moderation() {
+  up || return; echo "${B}Reported messages${N}"
+  dc exec -T farhaul-server node --no-warnings - <<'JS' | box
+const { DatabaseSync } = require('node:sqlite'), d = new DatabaseSync('/data/farhaul.db', { readOnly: true });
+const R = d.prepare('select f.name a, t.name b, m.body, m.at, f.muted from messages m join pilots f on f.id = m.from_id join pilots t on t.id = m.to_id where m.reported_at is not null order by m.id desc limit 200').all();
+console.log(R.length ? 'From\tTo\tSent (UTC)\tMessage' : 'None');
+for (const r of R) { // players write these, so drop control characters; long ones wrap
+  const L = r.body.replace(/[\p{C}\s]+/gu, ' ').match(/.{1,50}(?: |$)|.{1,50}/gu) ?? [''];
+  L.forEach((x, i) => console.log((i ? ['', '', ''] : [r.a + (r.muted ? ' (muted)' : ''), r.b, new Date(r.at).toISOString().slice(0, 16).replace('T', ' ')]).concat(x.trim()).join('\t')));
+}
+JS
+  echo "${B}Flagged pilots${N}"
+  if roster | grep -q $'\t[^\t]*flagged: [^\t]*$'; then { roster | head -1; roster | grep $'\t[^\t]*flagged: [^\t]*$'; } | box; else echo None; fi
+}
 logs() { dc logs --tail 60 --timestamps; }
 follow() { echo 'Press Ctrl+C to go back.'; trap ':' INT; dc logs -f --tail 20; trap - INT; } # Ctrl+C ends the log, not the menu
 
 pilot() {
-  up || return; roster; local who new a names
+  up || return; roster | box; local who new a names
   read -rp 'Pilot number or name (Enter to go back): ' who; [ -n "$who" ] || return
   mapfile -t names < <(roster names)
   if [[ $who =~ ^[1-9][0-9]{0,5}$ ]]; then who=${names[who - 1]:-}; [ -n "$who" ] || { bad 'There is no pilot with that number.'; return; }
@@ -87,7 +118,7 @@ joins() { up || return; local a; read -rp 'New pilots: type open or closed (Ente
 prices() { up && sure 'Put every market back to normal prices?' && cli resetprices; }
 
 backup() { up && cli backup; }
-backups() { up && dc exec -T farhaul-server ls -lh /data/backups </dev/null; }
+backups() { up && dc exec -T farhaul-server sh -c 'cd /data/backups 2>/dev/null && ls -lhr' </dev/null | awk 'BEGIN { print "Backup\tSize\tWritten (UTC)" } /\.db$/ { print $NF "\t" $5 "\t" $6 " " $7 " " $8 }' | box; }
 start() { dc up -d --no-build && healthy; }
 restart() { sure 'Restart the game server? Online features drop for a few seconds.' && dc restart farhaul-server && healthy; }
 stop() { sure 'Stop the server and tunnel? The game still works, but online features go offline until you start it.' && dc stop; }
