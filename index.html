@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Farhaul</title>
+<meta name="claude:search" content="Farhaul is a 3D space trading and combat game for phones, in the spirit of 1980s open-universe space sims. Fly from a cockpit, dock at spinning stations, buy low and sell high, take contracts, fight pirates and explore an endless procedural galaxy. Glowing line-edged ships over deep teal nebulae, with touch controls and an elliptical radar.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#04100f">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wdth,wght@75..110,400..700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#061413;--pan:#0c2322;--pan2:#133130;--line:#24494700;--rule:#214441;--ink:#efe9da;--dim:#9bb3ac;--mint:#8fe6d0;--hot:#ff6f52;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#04100f}
+body{color:var(--ink);font:400 16px/1.45 Saira,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;border:0;background:var(--pan2);border-radius:8px;min-height:44px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.38}button:focus-visible,input:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+button.go{background:var(--hot);color:#1d0702;font-weight:600}
+h1,h2,h3,p{margin:0}
+canvas{display:block;position:absolute;inset:0;width:100%;height:100%}
+#hud{pointer-events:none}
+.ui{position:absolute;inset:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#title{display:flex;flex-direction:column;justify-content:space-between;padding:calc(var(--t) + 9vh) 28px calc(var(--b) + 32px);background:linear-gradient(#04100f00 55%,#04100fd8)}
+#title h1{font-size:clamp(60px,20vw,132px);line-height:.86;font-weight:600;font-stretch:75%;letter-spacing:-.02em;text-shadow:0 2px 40px #04100f}
+#title p{max-width:24em;margin-top:14px;font-size:17px;text-shadow:0 1px 12px #04100f}
+#title .b{display:grid;gap:10px;max-width:360px;width:100%}
+#title button{min-height:54px;font-size:18px}
+
+#fly{touch-action:none}
+#pad{position:absolute;inset:0;touch-action:none}
+#fly button{position:absolute;background:#0c2322c4;border:1px solid #8fe6d055;touch-action:none;font-size:14px;padding:0}
+#acts{position:absolute;left:calc(12px + var(--l));right:calc(118px + var(--r));bottom:calc(var(--con) + 12px + var(--b));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:380px}
+#fly #acts button{position:static;min-height:50px}
+#fly button.on{background:var(--mint);color:#04211c;font-weight:600}
+#fly #fire{right:calc(16px + var(--r));bottom:calc(var(--con) + 14px + var(--b));width:92px;height:92px;border-radius:50%;background:#ff6f5238;border:2px solid var(--hot);font-size:17px;font-weight:600}
+#fly #fire.on{background:var(--hot);color:#1d0702}
+#fly #mis,#fly #ecm{width:58px;height:58px;border-radius:50%;bottom:calc(var(--con) + 118px + var(--b));font-size:13px;line-height:1.15}
+#fly #mis{right:calc(62px + var(--r))}#fly #ecm{right:calc(62px + var(--r));bottom:calc(var(--con) + 184px + var(--b))}
+#thr{position:absolute;right:calc(8px + var(--r));width:50px;bottom:calc(var(--con) + 118px + var(--b));height:clamp(110px,25vh,210px);border:1px solid #8fe6d055;border-radius:25px;background:#0c2322a8;touch-action:none;overflow:hidden}
+#thr i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#8fe6d0,#2f8a7c);opacity:.72}
+#thr span{position:absolute;inset:auto 0 10px;text-align:center;font-size:13px}
+#fly #pause{right:calc(12px + var(--r));top:calc(12px + var(--t));width:48px;height:44px}
+#pause::before{content:"";display:block;width:14px;height:16px;margin:auto;border:solid var(--ink);border-width:0 4px}
+#msg{position:absolute;left:16px;right:16px;top:calc(76px + var(--t));text-align:center;pointer-events:none;font-size:16px;text-shadow:0 1px 8px #000,0 0 2px #000}
+#msg div{animation:in .25s}@keyframes in{from{opacity:0;transform:translateY(6px)}}
+#hint{position:absolute;left:50%;transform:translateX(-50%);top:22%;width:min(300px,78vw);background:#efe9da;color:#0c2322;border-radius:10px;padding:10px 14px;font-size:15px;line-height:1.35;pointer-events:none;text-align:center}
+
+#dock{display:flex;flex-direction:column;pointer-events:none}#dock>*{pointer-events:auto}
+#dhead{display:flex;align-items:end;gap:14px;padding:calc(12px + var(--t)) calc(18px + var(--r)) 10px calc(18px + var(--l));background:var(--pan)}
+#dhead h2{font-size:27px;line-height:1.05;font-weight:600;font-stretch:80%;flex:1}
+#dhead small{display:block;font-size:14px;font-weight:400;font-stretch:100%;color:var(--dim);margin-top:3px}
+#dhead b{font-size:21px;font-weight:600;white-space:nowrap;text-align:right;line-height:1.05}
+#view{flex:none;height:34vh;pointer-events:none!important}
+#body{flex:1;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);padding:16px calc(18px + var(--r)) 24px calc(18px + var(--l));-webkit-overflow-scrolling:touch}
+#body>*{max-width:680px;margin-inline:auto}
+#nav{display:grid;grid-template-columns:repeat(5,1fr);background:var(--pan);padding:0 var(--r) var(--b) var(--l)}
+#nav button{background:none;border-radius:0;min-height:58px;padding:6px 2px;font-size:14px;color:var(--dim);border-top:3px solid transparent}
+#nav button.on{color:var(--ink);border-color:var(--hot);font-weight:600}
+#body h3{font-size:19px;font-weight:600;margin:24px auto 8px}#body h3:first-child{margin-top:0}
+.dim{color:var(--dim)}.mint{color:var(--mint)}.hot{color:var(--hot)}
+.sm{font-size:14px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:12px;margin:14px auto}
+.facts div{font-size:14px;color:var(--dim)}.facts b{display:block;color:var(--ink);font-size:17px;font-weight:500;line-height:1.25}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:13px 0;border-top:1px solid var(--rule)}
+.row p.mint{color:var(--mint)!important}.row p{font-size:15px;color:var(--dim);line-height:1.38}.row b{font-weight:600}
+.row button{min-width:92px}
+.wide{display:grid;gap:10px;margin-top:16px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wide .go{min-height:56px;font-size:19px}
+.tip{background:#efe9da;color:#0c2322;border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:16px}
+.tip b{font-weight:600}
+/* market */
+.mh,.g{display:grid;grid-template-columns:minmax(0,1.5fr) .8fr .8fr 1fr;gap:8px;align-items:center;width:100%;text-align:right}
+.mh{font-size:13px;color:var(--dim);padding:0 0 6px;line-height:1.2;align-items:end}.mh>:first-child,.g>:first-child{text-align:left}
+.g{background:none;border-radius:0;border-top:1px solid var(--rule);padding:8px 0;min-height:52px}
+.g>:first-child{line-height:1.2;font-weight:500}.g small{display:block;font-size:13px;color:var(--dim);font-weight:400}
+.gx{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:2px 0 14px}.gx button{padding:6px 2px;font-size:15px}
+.gx .go{background:var(--mint);color:#04211c}
+.bar{height:7px;border-radius:4px;background:var(--pan2);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--mint)}
+label.o{display:grid;grid-template-columns:1fr auto;align-items:center;min-height:52px;border-top:1px solid var(--rule);gap:12px}
+label.o small{display:block;color:var(--dim);font-size:14px;line-height:1.3}
+input[type=checkbox]{appearance:none;width:52px;height:30px;border-radius:15px;background:var(--pan2);position:relative;margin:0;cursor:pointer;transition:background .15s}
+input[type=checkbox]::after{content:"";position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:50%;background:var(--ink);transition:left .15s}
+input[type=checkbox]:checked{background:#2f8a7c}input[type=checkbox]:checked::after{left:26px}
+input.tx{font:inherit;font-size:16px;color:var(--ink);background:var(--pan);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;width:100%;min-height:46px;-webkit-user-select:text;user-select:text}
+/* chart */
+#chart{background:#04100f;display:flex;flex-direction:column}
+#cwrap{position:relative;flex:1;touch-action:none;min-height:0}
+#cinfo{background:var(--pan);padding:14px calc(18px + var(--r)) calc(14px + var(--b)) calc(18px + var(--l));max-height:52%;overflow:auto}
+#cinfo>*{max-width:680px;margin-inline:auto}
+#cinfo h2{font-size:23px;font-weight:600;font-stretch:80%;line-height:1.1}
+#ctools{position:absolute;top:calc(12px + var(--t));left:calc(14px + var(--l));right:calc(14px + var(--r));display:flex;gap:8px;justify-content:space-between;pointer-events:none}
+#ctools button{pointer-events:auto;font-size:14px}
+#dock.ch #body,#dock.ch #view{display:none}#dock #chart{position:relative;inset:auto;flex:1;min-height:0}#dock #chart #cinfo{padding-bottom:14px}#dock #ctools{top:12px}
+#sheet{background:#04100fd0;display:grid;place-items:center;padding:20px;overflow:auto}
+#sheet>div{background:var(--pan);border-radius:14px;padding:22px;width:min(400px,100%);display:grid;gap:12px}
+#sheet h2{font-size:28px;line-height:1.05;font-weight:600;font-stretch:80%}
+#toast{position:absolute;left:50%;top:calc(84px + var(--t));transform:translateX(-50%);background:#efe9da;color:#0c2322;border-radius:8px;padding:9px 16px;pointer-events:none;font-size:15px;width:max-content;max-width:88vw;z-index:9}
+#flash{position:absolute;inset:0;pointer-events:none;background:#fff;opacity:0}
+@media(max-height:520px){#view{display:none}#title{padding-top:calc(var(--t) + 16px);padding-bottom:calc(var(--b) + 16px)}#title h1{font-size:64px}#title .b{grid-template-columns:1fr 1fr}#msg{top:calc(58px + var(--t))}#hint{top:26%}#thr{height:calc(100vh - var(--con) - 190px)}#fly #ecm{right:calc(126px + var(--r));bottom:calc(var(--con) + 118px + var(--b))}#nav button{min-height:46px}#dock #chart{flex-direction:row}#dock #chart #cinfo,#chart #cinfo{max-height:none}#chart{flex-direction:row}#cinfo{width:46%}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="hud"></canvas>
+
+<section id="title" class="ui">
+  <div><h1>Farhaul</h1><p>One small ship, a hold to fill, and a galaxy with no edge.</p></div>
+  <div class="b" id="tb"><p id="loading">Warming the engines…</p></div>
+</section>
+
+<section id="fly" class="ui" hidden>
+  <div id="pad"></div>
+  <div id="msg" aria-live="polite"></div>
+  <div id="hint" hidden></div>
+  <div id="acts">
+    <button id="cru">Cruise</button><button id="tar">Target</button><button id="jmp">Jump</button><button id="dok">Dock</button>
+  </div>
+  <button id="ecm" hidden>Jam</button>
+  <button id="mis">Missile</button>
+  <div id="thr" role="slider" aria-label="Throttle"><i></i><span>Speed</span></div>
+  <button id="fire">Fire</button>
+  <button id="pause" aria-label="Pause"></button>
+</section>
+
+<section id="dock" class="ui" hidden>
+  <header id="dhead"></header>
+  <div id="view"></div>
+  <main id="body"></main>
+  <nav id="nav"></nav>
+</section>
+
+<section id="chart" class="ui" hidden>
+  <div id="cwrap"><canvas id="cv"></canvas><div id="ctools"></div></div>
+  <div id="cinfo"></div>
+</section>
+
+<section id="sheet" class="ui" hidden></section>
+<div id="toast" hidden></div>
+<div id="flash"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="world.js"></script>
+<script src="models.js"></script>
+<script src="sound.js"></script>
+<script src="flight.js"></script>
+<script src="station.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
