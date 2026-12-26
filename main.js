@@ -3,7 +3,7 @@
 
 let mode = 'title', paused = false, G = null;
 /* If a browser has cached an older page without net.js, carry on offline. */
-const net = typeof Net === 'undefined' ? { report() {}, pilots: () => '', invite: () => '', later() {}, docked() {}, launched() {}, claim() {}, update() {}, upgrade() {}, resuming: () => false, trade() {}, look() {}, mood: () => '', found: () => '', pm() {}, msgs() {}, settings: () => '', sheets: {}, actions: {} } : Net;
+const net = typeof Net === 'undefined' ? { report() {}, pilots: () => '', invite: () => '', later() {}, docked() {}, launched() {}, claim() {}, version: () => 0, update() {}, upgrade() {}, resuming: () => false, trade() {}, look() {}, mood: () => '', found: () => '', pm() {}, msgs() {}, settings: () => '', sheets: {}, actions: {} } : Net;
 const KEY = 'farhaul.save', KEYD = 'farhaul.dock';
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 let dockCopy = store.get(KEYD);
@@ -243,11 +243,11 @@ addEventListener('pagehide', save);
 
 function boot(d) {
   const g = load(d && d.g ? JSON.stringify(d.g) : store.get(KEY)); titleScene(); resize();
-  $('tb').innerHTML = (g ? `<button class="go" id="cont">Continue</button><p class="sm" style="margin:0">${SHIPS[g.ship].n} at ${esc(sysK(g.sys).name)}, ${cr(g.cr)}, ${RANKS[rankOf(g.kills)][1]}</p>` : '') + `<button ${g ? '' : 'class="go"'} id="new">${g ? 'New pilot' : 'Start flying'}</button>`;
+  $('tb').innerHTML = (g ? `<button class="go" id="cont">Continue</button><p class="sm" style="margin:0">${SHIPS[g.ship].n} at ${esc(sysK(g.sys).name)}, ${cr(g.cr)}, ${RANKS[rankOf(g.kills)][1]}</p>` : '') + `<button ${g ? '' : 'class="go"'} id="new">${g ? 'New pilot' : 'Start flying'}</button>` + (net.version() ? `<p class="dim sm" id="ver" style="margin:0;text-align:center;grid-column:1/-1">Version ${net.version()}</p>` : '');
   const go = n => { fg.remove(tShip); G = n; F.pos.set(0, 0, 0); hopKey = ''; resume(); save(); };
-  if (g) {
-    $('cont').onclick = () => go(g);
-    net.update(v => { const b = $('cont'); if (mode !== 'title') return; b.textContent = 'Update and continue'; b.onclick = () => { b.disabled = true; b.textContent = 'Updating…'; net.upgrade(v, () => go(g)); }; });
+  if (g) $('cont').onclick = () => go(g);
+  {
+    net.update(v => { const b = $('cont'); if (mode !== 'title' || !b) return; b.textContent = 'Update and continue'; b.onclick = () => { b.disabled = true; b.textContent = 'Updating…'; net.upgrade(v, () => go(g)); }; }, t => { const e = $('ver'); if (e) e.textContent = `Version ${net.version()}. ${t}`; });
   }
   $('new').onclick = () => { if (g) { G = g; $('sheet').innerHTML = `<div><h2>Start a new pilot?</h2><p>This replaces your ${SHIPS[g.ship].n} and ${cr(g.cr)}.</p><div class="two"><button id="ny">Start new</button><button class="go" id="nn">Go back</button></div></div>`; $('sheet').hidden = false; $('nn').onclick = () => { $('sheet').hidden = true; }; $('ny').onclick = () => go(fresh()); } else go(fresh()); };
   if (g && (net.resuming() || d && d.g)) go(g); // straight back in after an update

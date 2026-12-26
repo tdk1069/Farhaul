@@ -110,9 +110,14 @@ const Net = (() => {
   const sess = { get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) {} } };
   const page = (q, cache, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(location.pathname + q, { cache, signal: c.signal }).then(r => { if (!r.ok) throw 0; return r.text(); }).finally(() => clearTimeout(t)); };
   const verOf = s => +(/main\.js\?v=(\d+)/.exec(s) || [])[1] || 0;
-  function update(found) { // calls found(version) if there is a newer one, and offers each only once a visit
-    const tag = document.querySelector('script[src^="main.js?v="]'), mine = tag ? verOf(tag.getAttribute('src')) : 0; if (!on || !mine) return;
-    page('?t=' + Date.now(), 'no-store', 5000).then(s => { const v = verOf(s); if (v > mine && +sess.get('farhaul.tried') !== v) found(v); }).catch(() => {});
+  const version = () => { const tag = document.querySelector('script[src^="main.js?v="]'); return tag ? verOf(tag.getAttribute('src')) : 0; };
+  /* Calls found(version) if there is a newer one, offering each only once a visit, and tell(text) with the result. */
+  function update(found, tell) {
+    const mine = version(); if (!on || !mine) return; tell('Checking for updates…');
+    page('?t=' + Date.now(), 'no-store', 5000).then(s => {
+      const v = verOf(s); if (!v) throw 0; if (v <= mine) return tell('Up to date'); // an older answer is only a slow copy of the site
+      if (+sess.get('farhaul.tried') === v) return tell(`Version ${v} has not reached this device yet. Try again in 10 minutes`); tell(`Version ${v} is ready`); found(v);
+    }).catch(() => tell('Could not check for updates'));
   }
   function upgrade(v, giveUp) { page('', 'reload', 6000).then(() => { sess.set('farhaul.tried', v); sess.set('farhaul.go', '1'); location.replace(location.pathname + '?v=' + v); }).catch(giveUp); }
   function resuming() { const g = sess.get('farhaul.go') === '1'; sess.set('farhaul.go', null); return g; }
@@ -193,5 +198,5 @@ const Net = (() => {
     netlink() { ask('online', '/v1/link', null, (r, here) => { if (here) sheet('netcode', r); }); },
     netleave() { ask('netleave', '/v1/leave', null, (r, here) => { keep(null); board = mail = pending = null; Q = { out: [], open: null, held: Q.held }; keepQ(); if (here) { closeSheet(); drawDock(); } toast('You have left the leaderboard.'); }); }
   };
-  return { on, report, pilots, invite, later, docked, launched, claim, update, upgrade, resuming, trade, look, mood, found, pm(w) { actions.chat(w); }, msgs() { actions.msgs(); }, settings, sheets: on ? SHEETS : {}, actions: on ? actions : {} };
+  return { on, report, pilots, invite, later, docked, launched, claim, version, update, upgrade, resuming, trade, look, mood, found, pm(w) { actions.chat(w); }, msgs() { actions.msgs(); }, settings, sheets: on ? SHEETS : {}, actions: on ? actions : {} };
 })();
