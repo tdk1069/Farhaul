@@ -17,7 +17,7 @@ const hx = $('hud').getContext('2d');
 const F = {
   live: false, sys: null, pos: new V3(), q: new THREE.Quaternion(), speed: 0, thr: .6, wx: 0, wy: 0, wz: 0, sx: 0, sy: 0,
   shield: 0, heat: 0, over: false, cr: 1, cruise: false, t: 0, ents: [], tgt: 'station', fire: false, cd: 0, ecm: 0, hurtT: 0, shake: 0,
-  jump: null, auto: null, enc: { h: 0, b: 0 }, encT: 5, srot: 0, sunDir: new V3(1, 0, 0), sunPos: new V3(), roll: 0, miss: 0, scan: 0, hidden: false, voidT: 0
+  jump: null, auto: null, enc: { h: 0, b: 0 }, encT: 5, srot: 0, sunDir: new V3(1, 0, 0), sunPos: new V3(), roll: 0, miss: 0, scan: 0, won: [], wonT: 0, hidden: false, voidT: 0
 };
 const _a = new V3(), _b = new V3(), _c = new V3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const fwd = (q, o = new V3()) => o.set(0, 0, -1).applyQuaternion(q);
@@ -177,8 +177,8 @@ function hurtEnt(e, dmg, byPlayer) {
   if (byPlayer) {
     const r0 = rankOf(G.kills); if (e.hostile || e.role !== 'trader') G.kills++;
     let b = e.role === 'pirate' ? 35 + e.tier * 60 + Math.floor(rnd(25)) : e.role === 'alien' ? 900 : e.role === 'mote' ? 40 : 0;
-    if (b) { G.cr += b; G.earned += b; say(`${e.name} destroyed. Bounty ${b} cr.`); }
-    if (e.contract) { const c = G.haul.find(c => c.id === e.contract); if (c) { c.done = true; G.cr += c.pay; G.earned += c.pay; G.haul = G.haul.filter(x => x !== c); say(`Contract done: ${c.pay.toLocaleString()} cr paid.`); Snd.ok(); } }
+    if (b) { G.cr += b; G.earned += b; say(`${e.name} destroyed. Reward ${b} cr.`); }
+    if (e.contract) { const c = G.haul.find(c => c.id === e.contract); if (c) { c.done = true; G.cr += c.pay; G.earned += c.pay; G.haul = G.haul.filter(x => x !== c); F.won.push(`${c.title}: ${cr(c.pay)}`); F.wonT = 0; say(`Contract done: ${c.pay.toLocaleString()} cr paid.`); Snd.ok(); } }
     const r1 = rankOf(G.kills); if (r1 > r0) setTimeout(() => say(`Promoted: ${RANKS[r1][1]}.`), 1600);
   }
   const n = e.role === 'alien' ? 2 : e.role === 'mote' ? 0 : e.role === 'trader' ? 1 + Math.floor(rnd(4)) : Math.floor(rnd(3));
@@ -478,14 +478,25 @@ function proj(v) {
   pv.copy(v).applyMatrix4(cam.matrixWorldInverse); const z = -pv.z, x0 = pv.x, y0 = pv.y; pv.applyMatrix4(cam.projectionMatrix);
   return { x: (pv.x * .5 + .5) * W, y: (.5 - pv.y * .5) * H, z, x0, y0 };
 }
-const MINT = '#8fe6d0', HOT = '#ff6f52', INK = '#efe9da';
-const colOf = e => e === 'station' || e === 'sun' ? INK : e.hostile ? HOT : e.k === 'can' ? '#f2d49a' : e.k === 'rock' ? '#b8a88c' : e.role === 'police' ? '#8fd0ff' : MINT;
+const MINT = '#8fe6d0', HOT = '#ff6f52', INK = '#efe9da', MARK = '#ffd84a';
+const colOf = e => e === 'station' || e === 'sun' ? INK : e.contract ? MARK : e.hostile ? HOT : e.k === 'can' ? '#f2d49a' : e.k === 'rock' ? '#b8a88c' : e.role === 'police' ? '#8fd0ff' : MINT;
 function text(s, x, y, a = 'left', c = INK, f = 13, w = 500) { hx.font = `${w} ${f}px Saira,system-ui,sans-serif`; hx.textAlign = a; hx.fillStyle = '#04100fb0'; hx.fillText(s, x + 1, y + 1); hx.fillStyle = c; hx.fillText(s, x, y); }
 function bracket(x, y, s, c, w = 2) {
   hx.strokeStyle = c; hx.lineWidth = w; hx.beginPath(); const l = s * .42;
   for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { hx.moveTo(x + i * s, y + j * (s - l)); hx.lineTo(x + i * s, y + j * s); hx.lineTo(x + i * (s - l), y + j * s); } hx.stroke();
 }
 const INS = { b: 0, l: 0, r: 0, t: 0 };
+/* The job to do in this system, most pressing first, or null. */
+function jobLine() {
+  if (F.hidden) return null; const L = G.haul.filter(c => c.to === G.sys); if (!L.length) return null;
+  const say1 = c => {
+    if (c.kind !== 'bounty') return [2, `Dock here: ${c.title}`];
+    const who = c.title.replace('Stop ', '');
+    if (F.ents.some(e => e.contract === c.id && !e.dead)) return [0, `Bounty: destroy ${who}`, MARK];
+    return F.mark === c ? [1, `Bounty: ${who} is nearby`, MARK] : [3, `Bounty: jump away and back to find ${who}`];
+  };
+  const A = L.map(say1).sort((a, b) => a[0] - b[0]); return { t: A[0][1] + (A.length > 1 ? ` (+${A.length - 1} more)` : ''), c: A[0][2] || '#e8cf9a' };
+}
 function drawHud() {
   hx.setTransform(DPR, 0, 0, DPR, 0, 0); hx.clearRect(0, 0, W, H);
   if (mode !== 'space') return;
@@ -496,11 +507,11 @@ function drawHud() {
   const T = F.tgt, tp = tgtPos();
   if (!F.auto) for (const e of F.ents) {
     if (e === T) continue; const p = proj(e.pos); if (p.z < 1 || p.x < 0 || p.x > W || p.y > vh) continue;
-    hx.fillStyle = colOf(e); hx.globalAlpha = .8; const s = 3; hx.beginPath(); hx.moveTo(p.x, p.y - 12 - s); hx.lineTo(p.x + s, p.y - 12); hx.lineTo(p.x, p.y - 12 + s); hx.lineTo(p.x - s, p.y - 12); hx.fill(); hx.globalAlpha = 1;
+    hx.fillStyle = colOf(e); hx.globalAlpha = .8; const s = 3; hx.beginPath(); hx.moveTo(p.x, p.y - 12 - s); hx.lineTo(p.x + s, p.y - 12); hx.lineTo(p.x, p.y - 12 + s); hx.lineTo(p.x - s, p.y - 12); hx.fill(); hx.globalAlpha = 1; if (e.contract) text('Bounty target', p.x, p.y - 22, 'center', MARK, 13, 600);
   }
   if (tp && !(F.auto && F.auto.ph)) {
     const p = proj(T === 'station' && (F.pos.length() > 1500 || F.pos.z < 900) ? _b.set(0, 0, 0) : tp), d = T === 'station' ? F.pos.length() : tp.distanceTo(F.pos), c = colOf(T);
-    const name = T === 'station' ? F.sys.name + ' station' : T === 'sun' ? 'Star' : cap1(T.name), dl = km(d) + (F.cruise && F.v > 900 ? `, ${Math.max(1, Math.round(d / F.v))} s` : '');
+    const name = T === 'station' ? F.sys.name + ' station' : T === 'sun' ? 'Star' : (T.contract ? 'Bounty target: ' : '') + cap1(T.name), edge = T.contract ? 108 : 70, dl = km(d) + (F.cruise && F.v > 900 ? `, ${Math.max(1, Math.round(d / F.v))} s` : '');
     const on = p.z > 1 && p.x > 24 && p.x < W - 24 && p.y > 60 && p.y < vh - 20;
     if (on) {
       const s = clamp((T.r || 200) * H * .75 / Math.max(p.z, 1), 14, T === 'station' ? 30 : 90);
@@ -509,7 +520,7 @@ function drawHud() {
     } else {
       let a = Math.atan2(-p.y0, p.x0); const R = Math.min(W * .36, vh * .36), x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
       hx.save(); hx.translate(x, y); hx.rotate(a); hx.fillStyle = c; hx.beginPath(); hx.moveTo(15, 0); hx.lineTo(-5, 10); hx.lineTo(0, 0); hx.lineTo(-5, -10); hx.fill(); hx.restore();
-      text(name, clamp(x, 70, W - 70), y + (Math.sin(a) > .3 ? -18 : 27), 'center', c, 14, 600); text(dl, clamp(x, 70, W - 70), y + (Math.sin(a) > .3 ? -34 : 43), 'center', INK, 13);
+      text(name, clamp(x, edge, W - edge), y + (Math.sin(a) > .3 ? -18 : 27), 'center', c, 14, 600); text(dl, clamp(x, edge, W - edge), y + (Math.sin(a) > .3 ? -34 : 43), 'center', INK, 13);
     }
   }
   // sight
@@ -520,6 +531,7 @@ function drawHud() {
   }
   if (F.jump) { text(Math.ceil(F.jump.t) + '', cx, cy - 46, 'center', INK, 54, 600); }
   if (F.hidden) text('Between stars', 18 + INS.l, 32 + INS.t, 'left', MINT, 17, 600); else { text(F.sys.name, 18 + INS.l, 32 + INS.t, 'left', INK, 19, 600); text(GOV[F.sys.gov].n + (G.wanted ? ', you are wanted' : ''), 18 + INS.l, 51 + INS.t, 'left', G.wanted ? HOT : '#b8ccc4', 14); }
+  const job = jobLine(); if (job) { const room = W - 36 - INS.l - INS.r; hx.font = '600 13px Saira,system-ui,sans-serif'; text(job.t, 18 + INS.l, 70 + INS.t, 'left', job.c, Math.max(9, Math.min(13, 13 * room / hx.measureText(job.t).width)), 600); }
   const hop = !F.hidden && nextHop(); if (hop && hop.s) { text('Next: ' + hop.s.name, W - 72 - INS.r, 32 + INS.t, 'right', MINT, 14, 600); }
 
   /* console */
