@@ -42,6 +42,7 @@ An internet connection is needed for the first load, because three.js and the Sa
 | `station.js` | Station screens and the star chart |
 | `net.js` | The optional online leaderboard |
 | `main.js` | Saves, controls and the main loop |
+| `icons/`, `manifest.webmanifest` | Home-screen icon and web app settings |
 | `server/` | The leaderboard server. The game does not need it |
 
 ## Online
