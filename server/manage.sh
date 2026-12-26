@@ -38,13 +38,29 @@ JS
   echo; echo "${B}Disk${N}"; df -h / | awk 'NR == 2 { print $4 " free of " $2 }'
 }
 
-pilots() { up && cli list; }
+# Numbered list, best first. "names" prints only the names, in the same order.
+roster() {
+  dc exec -T farhaul-server node --no-warnings - "${1:-}" <<'JS'
+const { DatabaseSync } = require('node:sqlite'), d = new DatabaseSync('/data/farhaul.db', { readOnly: true });
+const P = d.prepare('select p.*, s.best_credits c, s.best_kills k, s.jumps j, s.ship from pilots p left join stats s on s.pilot_id = p.id order by s.best_credits desc, p.id').all();
+if (process.argv[2] === 'names') P.forEach(p => console.log(p.name));
+else {
+  const L = [['No.', 'Name', 'Credits', 'Kills', 'Jumps', 'Ship', 'Last seen (UTC)', 'Notes'], ...P.map((p, i) => [i + 1, p.name, (p.c ?? 0).toLocaleString('en-GB'), p.k ?? 0, p.j ?? 0, p.ship ?? '-', new Date(p.last_seen).toISOString().slice(0, 16).replace('T', ' '), ['hidden', 'muted', p.revoked && 'blocked', p.flag && 'flagged'].filter(x => x && (p[x] || x === 'blocked' || x === 'flagged')).join(', ')])].map(r => r.map(String));
+  const w = L[0].map((_, i) => Math.max(...L.map(r => r[i].length))); L.forEach(r => console.log(r.map((x, i) => x.padEnd(w[i])).join('  ').trimEnd()));
+}
+JS
+}
+pilots() { up && roster; }
 moderation() { up || return; echo "${B}Reported messages${N}"; cli reports; echo "${B}Flagged pilots${N}"; cli flagged; }
 logs() { dc logs --tail 60 --timestamps; }
 follow() { echo 'Press Ctrl+C to go back.'; trap ':' INT; dc logs -f --tail 20; trap - INT; } # Ctrl+C ends the log, not the menu
 
 pilot() {
-  up || return; cli list; local who new a; read -rp 'Pilot name (Enter to go back): ' who; [ -n "$who" ] || return
+  up || return; roster; local who new a names
+  read -rp 'Pilot number or name (Enter to go back): ' who; [ -n "$who" ] || return
+  mapfile -t names < <(roster names)
+  if [[ $who =~ ^[1-9][0-9]{0,5}$ ]]; then who=${names[who - 1]:-}; [ -n "$who" ] || { bad 'There is no pilot with that number.'; return; }
+  else for new in "${names[@]}"; do [ "${new,,}" = "${who,,}" ] && a=$new; done; who=${a:-}; [ -n "$who" ] || { bad 'There is no pilot with that name.'; return; }; fi
   cat <<M
   1) Sign-in code for a new device
   2) Rename
@@ -63,7 +79,7 @@ M
     7) sure "Sign $who out everywhere and block them?" && cli revoke "$who";;
     8) cli restore "$who";; 9) cli handled "$who";;
     10) sure "Remove every discovery $who has claimed? This cannot be undone here." && cli undiscover "$who";;
-    11) read -rp "This removes $who for good. Type the name again to confirm: " new; if [ "$new" = "$who" ]; then cli delete "$who"; else echo 'Nothing changed.'; fi;;
+    11) sure "Delete $who for good?" && cli delete "$who";;
     *) echo 'Nothing changed.';;
   esac
 }
