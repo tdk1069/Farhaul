@@ -21,6 +21,8 @@ The game server sits on an isolated network: it cannot reach the internet, the L
 
 ## Look after it
 
+`./manage.sh` is a menu for the common jobs: status, pilots, reports, logs, backups, restarts and updates. The same commands by hand:
+
 ```
 docker compose exec farhaul-server node --no-warnings src/cli.js
 ```
