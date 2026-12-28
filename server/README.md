@@ -33,7 +33,7 @@ Look at `reports` now and then: nothing alerts you to them. To upgrade, run `bac
 
 ## Statistics
 
-`GET /v1/stats` is public and needs no sign-in, only an allowed origin. It is worked out at most once a minute. It never includes whereabouts, times, messages, or pilots who are hidden or revoked. Market and daily totals hold no names and stay when a pilot leaves. The counters a game may send are listed in `src/statistics.js`; add new ones there and update the server first.
+`GET /v1/stats` is public and needs no sign-in, only an allowed origin. It is worked out at most once a minute. It names pilots seen in the last 10 minutes as flying now. It never includes whereabouts, other times, messages, or pilots who are hidden or revoked. Market and daily totals hold no names and stay when a pilot leaves. The counters a game may send are listed in `src/statistics.js`; add new ones there and update the server first.
 
 ## Backups
 

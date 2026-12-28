@@ -9,7 +9,7 @@
   const cred = n => short(n) + ' cr', ly = n => short(n) + ' ly', tons = n => short(n) + ' t', pc = n => Math.round(n * 100) + '%';
   const time = s => s < 5400 ? Math.round(s / 60) + ' min' : short(s / 3600) + ' h', tenth = n => (n / 10).toFixed(1) + ' ly';
   const place = k => /^-?\d{1,5},-?\d{1,5}$/.test(k) ? sysK(k) : null, hullOf = k => Object.hasOwn(SHIPS, k) ? SHIPS[k] : SHIPS.wren;
-  let D = null, by = 'credits', picked = 0, ship = null;
+  let D = null, by = 'credits', picked = 0, ship = null, every = false, air = new Set();
 
   /* Every way to rank pilots: name, figure, how to write it. */
   const BY = {
@@ -48,16 +48,21 @@
     if (counted || calm) return; counted = true; const E = [...document.querySelectorAll('#heads .big')], t0 = performance.now();
     (function step(now) { if (!E[0].isConnected) return; const k = Math.min(1, (now - t0) / 1100), e = 1 - (1 - k) ** 4; E.forEach((x, i) => { if (L[i][1]) x.textContent = short(k < 1 ? Math.floor(L[i][1] * e) : L[i][1]); }); if (k < 1) requestAnimationFrame(step); })(t0);
   }
+  function flying() {
+    const o = D.online, e = $('now'); e.hidden = !o; if (!o) return; const L = o.names.slice(0, 12), left = o.n - L.length;
+    e.innerHTML = o.n ? `<i class="on-air"></i>${o.n === 1 ? '1 pilot' : whole(o.n) + ' pilots'} flying now: ${L.map(n => `<b>${safe(n)}</b>`).join(', ')}${left > 0 ? ` and ${whole(left)} more` : ''}` : 'Nobody is flying right now.';
+  }
   function ranking() {
-    const [name, f, w] = BY[by], L = D.pilots.map((p, i) => [p, +f(p.t) || 0, i]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 10), top = L.length ? L[0][1] : 1;
+    const [name, f, w] = BY[by], L = D.pilots.map((p, i) => [p, +f(p.t) || 0, i]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), all = L.length, top = all ? L[0][1] : 1; if (!every) L.length = Math.min(all, 10);
+    $('more').hidden = all <= 10; $('more').textContent = every ? 'Show the top 10' : `Show all ${whole(all)} pilots`;
     if (L.length && !L.some(x => x[2] === picked)) picked = L[0][2];
-    $('rank').innerHTML = L.length ? L.map(([p, v, i], n) => `<button class="bar" data-p="${i}" aria-pressed="${i === picked}"><span class="dim num">${n + 1}</span><b>${safe(p.name)}</b><span><span class="t" style="display:block;width:${v / top * 100}%"></span></span><span class="n num">${safe(w(v))}</span></button>`).join('') : none(D.pilots.length ? SOON : 'No pilots yet. Be the first to join.');
+    $('rank').innerHTML = L.length ? L.map(([p, v, i], n) => `<button class="bar" data-p="${i}" aria-pressed="${i === picked}"><span class="dim num">${n + 1}</span><b>${air.has(p.name) ? '<i class="on-air" title="Flying now"></i>' : ''}${safe(p.name)}</b><span><span class="t" style="display:block;width:${v / top * 100}%"></span></span><span class="n num">${safe(w(v))}</span></button>`).join('') : none(D.pilots.length ? SOON : 'No pilots yet. Be the first to join.');
     who();
   }
   function who() {
     const p = D.pilots[picked]; if (!p) { $('who').innerHTML = none('No pilots yet. Join from the station in the game.'); return holo('wren'); }
     const t = p.t, got = BADGES.filter(b => b[2](t)), x = (n, v, f = short) => [n, v, f(v || 0)];
-    $('who').innerHTML = `<h2>${safe(p.name)}</h2><p class="dim">${rankName(t.kills)}, flying ${/^[AEIOU]/.test(hullOf(p.ship).n) ? 'an' : 'a'} ${hullOf(p.ship).n}</p>${got.length ? `<ul id="badges">${got.map(b => `<li><b>${b[0]}</b> <span class="dim sm">${b[1]}</span></li>`).join('')}</ul>` : ''}<dl>` +
+    $('who').innerHTML = `<h2>${safe(p.name)}</h2><p class="dim">${rankName(t.kills)}, flying ${/^[AEIOU]/.test(hullOf(p.ship).n) ? 'an' : 'a'} ${hullOf(p.ship).n}${air.has(p.name) ? '. <i class="on-air" style="margin-left:8px"></i><span class="mint" style="color:var(--mint)">Flying now</span>' : ''}</p>${got.length ? `<ul id="badges">${got.map(b => `<li><b>${b[0]}</b> <span class="dim sm">${b[1]}</span></li>`).join('')}</ul>` : ''}<dl>` +
       figures([x('Most credits held', t.credits, cred), x('Ships destroyed', t.kills), x('First discoveries', t.finds), x('Systems visited', t.systems), x('Jumps', t.jumps), x('Distance flown', t.ly, ly), x('Time in the cockpit', t.secs, time), x('Trading profit', t.profit, cred), x('Tonnes sold', t.sold, tons),
         x('Accuracy', t.shots >= 200 ? Math.min(1, (t.hits || 0) / t.shots) : 0, pc), x('Bounties', t.bounties), x('Deliveries', (t.parcels || 0) + (t.hauls || 0)), x('Best single sale', t.bestsale, cred), x('Best run without docking', t.bestrun, v => `${short(v)} kill${v > 1 ? 's' : ''}`), x('Manual dockings', t.manual), x('Ships lost', t.lost)]) + '</dl>';
     holo(p.ship);
@@ -164,13 +169,14 @@
   /* ---------- fetching ---------- */
   $('by').innerHTML = Object.entries(BY).map(([k, b]) => `<option value="${k}">${b[0]}</option>`).join(''); $('by').onchange = e => { by = e.target.value; if (D) { picked = -1; ranking(); } };
   $('rank').onclick = e => { const b = e.target.closest('button'); if (!b) return; picked = +b.dataset.p; [...$('rank').children].forEach(x => x.setAttribute('aria-pressed', x === b)); who(); const r = $('deck').getBoundingClientRect(); if (r.top < 0) $('deck').scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' }); };
+  $('more').onclick = () => { every = !every; ranking(); };
   let timer = 0, busy = false;
   async function load() {
     clearTimeout(timer); if (busy || document.hidden) return; busy = true; const c = new AbortController(), t = setTimeout(() => c.abort(), 8000);
     try {
       const r = await fetch(API + '/v1/stats', { signal: c.signal, credentials: 'omit', cache: 'no-store' }); if (!r.ok) throw 0; const d = await r.json(); if (!Array.isArray(d.pilots) || !Array.isArray(d.finds)) throw 0;
       const name = D && D.pilots[picked] && D.pilots[picked].name; D = d; if (name) picked = D.pilots.findIndex(p => p.name === name);
-      heads(D.total); ranking(); rest(); chart(); $('live').className = 'on'; $('live').lastChild.textContent = 'Live, refreshed every minute'; $('down').hidden = true;
+      air = new Set(D.online ? D.online.names : []); heads(D.total); flying(); ranking(); rest(); chart(); $('live').className = 'on'; $('live').lastChild.textContent = 'Live, refreshed every minute'; $('down').hidden = true;
     } catch (e) { $('live').className = ''; $('live').lastChild.textContent = 'Offline'; $('down').hidden = false; $('down').textContent = D ? 'The server is not answering. These figures may be out of date.' : 'The server is not answering. Trying again in a minute.'; } finally { clearTimeout(t); busy = false; timer = setTimeout(load, 60000); }
   }
   addEventListener('visibilitychange', () => { if (!document.hidden) load(); });

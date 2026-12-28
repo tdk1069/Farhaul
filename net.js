@@ -14,7 +14,7 @@ const Net = (() => {
   if (on) try { const m = JSON.parse(read(KEYN)); if (m && typeof m.token === 'string' && typeof m.name === 'string') me = { token: m.token, name: m.name }; } catch (e) {}
   const keep = m => { me = m; try { m ? localStorage.setItem(KEYN, JSON.stringify(m)) : localStorage.removeItem(KEYN); } catch (e) {} };
 
-  let fails = 0, retryAt = 0, down = false, board = null, boardAt = -1e9, loading = false, pending = null, sentAt = -1e9, sending = false, timer = 0, news = 0;
+  let unread = 0, fails = 0, retryAt = 0, down = false, board = null, boardAt = -1e9, loading = false, pending = null, sentAt = -1e9, sending = false, timer = 0, news = 0;
   const now = () => performance.now();
 
   async function call(method, path, body, ms = 4000) {
@@ -38,14 +38,42 @@ const Net = (() => {
     clearTimeout(timer); if (!pending || !me || sending || document.hidden) return;
     const wait = Math.max(sentAt + GAP, retryAt) - now(); if (wait > 0) { timer = setTimeout(flush, wait + 50); return; }
     const p = pending; pending = null; sending = true; sentAt = now();
-    call('POST', '/v1/report', p).then(r => { sending = false; if ((r.error === 'offline' || r.error === 'slow_down') && me && !pending) pending = p; if (!r.error) { news++; boardAt = -1e9; } refresh(); flush(); });
+    call('POST', '/v1/report', p).then(r => { sending = false; if ((r.error === 'offline' || r.error === 'slow_down') && me && !pending) pending = p; if (!r.error) { news++; boardAt = -1e9; if (r.unread !== undefined) setUnread(r.unread); } refresh(); flush(); });
   }
   function refresh() {
     if (!me || loading || sending || document.hidden || mode !== 'dock' || now() < Math.max(boardAt + FRESH, retryAt)) return;
     loading = true; const who = me, asked = news;
-    call('GET', '/v1/board').then(r => { loading = false; if (r.error || me !== who || !Array.isArray(r.top) || !r.me) return paint(); board = r; boardAt = asked === news ? now() : -1e9; if (r.me.name && r.me.name !== me.name) keep({ ...me, name: String(r.me.name) }); paint(); refresh(); }); // again if a report landed meanwhile
+    call('GET', '/v1/board').then(r => { loading = false; if (r.error || me !== who || !Array.isArray(r.top) || !r.me) return paint(); board = r; setUnread(r.me.unread); boardAt = asked === news ? now() : -1e9; if (r.me.name && r.me.name !== me.name) keep({ ...me, name: String(r.me.name) }); paint(); refresh(); }); // again if a report landed meanwhile
   }
-  if (on) addEventListener('visibilitychange', () => { if (!document.hidden) { flush(); post(); } });
+  if (on) {
+    addEventListener('visibilitychange', () => { if (!document.hidden) { flush(); post(); settle(); } }); addEventListener('online', () => { retryAt = 0; settle(); flush(); post(); });
+    setInterval(() => { if (['space', 'dock'].includes(mode)) { settle(); report(); } }, 180000); // keeps "flying now" right and brings news of messages
+  }
+
+  /* ---------- every pilot has a name ---------- */
+  const WANT = 'farhaul.name', LEFT = 'farhaul.nojoin', put = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  let want = on && !me ? read(WANT) : null, refused = '', then = null, settling = false, settleT = 0; // want: a name chosen while the server was out of reach
+  const nameless = () => on && !me && !want && read(LEFT) !== 'left'; // someone who chose to leave is not asked again
+  /* Asks for a name if there is none, then carries on. */
+  function hello(next) { if (!nameless()) { settle(); return next(); } then = next; sheet('name'); }
+  function onward() { const f = then; then = null; closeSheet(); if (f) f(); else if (mode === 'dock') drawDock(); }
+  /* Registers a waiting name as soon as the server answers. */
+  function settle() {
+    clearTimeout(settleT); if (!want || me || settling || document.hidden) return;
+    const wait = retryAt - now(); if (wait > 0) { settleT = setTimeout(settle, wait + 50); return; }
+    settling = true; const name = want; call('POST', '/v1/join', { name }).then(r => {
+      settling = false; if (me || want !== name) return;
+      if (!r.error) return signedIn(r, false);
+      if (r.error === 'taken' || r.error === 'bad_name') { refused = r.error === 'taken' ? `Another pilot is already called ${name}. Pick a different name.` : `${name} cannot be used as a name. Pick a different one.`; want = null; put(WANT, null); if (mode === 'dock' && UI.tab === 'home') drawDock(); }
+      else settleT = setTimeout(settle, 60000);
+    });
+  }
+
+  /* ---------- the envelope ---------- */
+  const ENVELOPE = '<svg viewBox="0 0 24 18" width="24" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="1" width="22" height="16" rx="2"/><path d="M1.5 2.5 12 10.5l10.5-8"/></svg>';
+  const envelope = () => `${ENVELOPE}<i>${unread > 9 ? '9+' : unread}</i>`, label = () => `${unread} new message${unread > 1 ? 's' : ''}`;
+  const mailIcon = () => `<span id="dmail">${me && unread ? `<button class="mail" data-a="msgs" aria-label="${label()}">${envelope()}</button>` : ''}</span>`;
+  function setUnread(n) { unread = Math.max(0, Math.round(+n || 0)); if (board) board.me.unread = unread; const d = document.getElementById('dmail'), f = document.getElementById('mail'); if (d) d.outerHTML = mailIcon(); if (f) { f.hidden = !me || !unread; f.innerHTML = envelope(); f.setAttribute('aria-label', label()); } }
 
   /* ---------- the shared galaxy: prices and first discoveries ---------- */
   const HALF = 12 * 36e5, seen = new Map(), asking = new Set(); // seen: system key -> { v: multipliers, by: discoverer, at }
@@ -83,7 +111,7 @@ const Net = (() => {
   function claim() { // the first pilot to dock somewhere gets their name on it
     const k = G && G.sys, e = seen.get(k); if (!me || !G || G.place !== 'dock' || k === '0,0' || e && e.by || Q.out.some(m => m.p === '/v1/dock' && m.b.sys === k)) return; queue('/v1/dock', { sys: k });
   }
-  function docked() { if (!me) return; const e = seen.get(G.sys), v = {}; if (e) for (const g in e.v) v[g] = faded(e, g); Q.held = { sys: G.sys, v }; keepQ(); claim(); look(); }
+  function docked() { settle(); if (!me) return; const e = seen.get(G.sys), v = {}; if (e) for (const g in e.v) v[g] = faded(e, g); Q.held = { sys: G.sys, v }; keepQ(); claim(); look(); }
   function launched() { if (!on) return; closeTrade(); Q.held = null; keepQ(); look(); report(); } // the report made on docking came before any buying or selling
 
   /* Fetches news of these systems, or of everywhere within a jump. */
@@ -128,13 +156,13 @@ const Net = (() => {
   function loadMail() {
     clearTimeout(mailT); if (!me || document.hidden || !['msgs', 'chat'].includes(UI.sheet)) return Promise.resolve();
     const who = me; return call('GET', '/v1/messages').then(r => {
-      if (me !== who) return; if (!r.error && Array.isArray(r.list)) { mail = r; if (UI.sheet === 'chat') markRead(); }
+      if (me !== who) return; if (!r.error && Array.isArray(r.list)) { mail = r; setUnread(r.list.filter(m => m.unread).length); if (UI.sheet === 'chat') markRead(); }
       paintMail(); if (['msgs', 'chat'].includes(UI.sheet)) mailT = setTimeout(loadMail, r.error ? 60000 : 15000);
     });
   }
   let chatWith = '';
   const talk = () => mail ? mail.list.filter(m => m.with === chatWith) : [];
-  function markRead() { const u = talk().filter(m => m.unread); if (!u.length) return; const w = chatWith; u.forEach(m => m.unread = false); if (board) board.me.unread = Math.max(0, (+board.me.unread || 0) - u.length); paint(); call('POST', '/v1/messages/read', { with: w, upto: +u.at(-1).id }); }
+  function markRead() { const u = talk().filter(m => m.unread); if (!u.length) return; const w = chatWith; u.forEach(m => m.unread = false); setUnread(unread - u.length); paint(); call('POST', '/v1/messages/read', { with: w, upto: +u.at(-1).id }); }
   const wait = () => `<p class="dim">${down ? 'The server is not answering. Try again later.' : 'Fetching messages…'}</p>`;
   function threads() {
     if (!mail) return wait(); const T = new Map(); for (const m of mail.list) { const t = T.get(m.with) || { n: 0 }; if (m.unread) t.n++; t.last = m; T.delete(m.with); T.set(m.with, t); }
@@ -151,6 +179,7 @@ const Net = (() => {
   const sysName = k => { const s = /^-?\d{1,5},-?\d{1,5}$/.test(k) ? sysK(k) : null; return s ? s.name : 'deep space'; };
   const more = '<p style="margin-top:14px"><a href="stats.html" class="mint">See the galaxy’s statistics</a></p>';
   function inner() {
+    if (want) return `<h3 style="margin-top:24px">Pilots</h3><div class="row"><p>You are <b>${esc(want)}</b>. You will join the other pilots when the server answers.</p><button data-a="online">Change</button></div>${more}`;
     if (!me) return `<h3 style="margin-top:24px">Pilots</h3><div class="row"><p>See how you compare with everyone else flying the Reach.</p><button data-a="online">Join</button></div>${more}`;
     if (!board) return '';
     const m = board.me, listed = board.top.some(p => p.name === m.name);
@@ -159,22 +188,22 @@ const Net = (() => {
   }
   /* Only this box is redrawn when news arrives, so buttons never move under a finger mid-tap elsewhere. */
   function paint() { const e = document.getElementById('pilots'); if (e) e.innerHTML = inner(); const s = document.getElementById('netnote'); if (s) s.textContent = note(); }
-  function pilots() { if (!on) return ''; refresh(); return `<div id="pilots">${inner()}</div>`; }
-  /* Near the top of the station until the player joins or says no; the section lower down stays. */
-  const invite = () => me && board && +board.me.unread ? `<div class="row" style="margin-top:16px"><b>${+board.me.unread} new message${+board.me.unread > 1 ? 's' : ''}</b><button class="go" data-a="msgs">Read</button></div>` : !on || me || read('farhaul.nojoin') ? '' : `<div class="row" style="margin-top:16px"><div><b>Fly with others</b><p>Pick a pilot name and join the leaderboard.</p></div><div style="display:grid;gap:6px"><button class="go" data-a="online">Join</button><button data-a="notnow">Not now</button></div></div>`;
-  const later = () => { try { localStorage.setItem('farhaul.nojoin', '1'); } catch (e) {} };
-  const note = () => !me ? '' : down ? `Offline. Playing as ${me.name}` : `Online as ${me.name}`;
+  function pilots() { if (!on) return ''; if (nameless()) setTimeout(() => { if (nameless() && mode === 'dock' && $('sheet').hidden) sheet('name'); }); refresh(); return `<div id="pilots">${inner()}</div>`; }
+  /* Near the top of the station when there is something to read. */
+  const invite = () => me && unread ? `<div class="row" style="margin-top:16px"><b>${label()}</b><button class="go" data-a="msgs">Read</button></div>` : '';
+  const note = () => want ? `Joining as ${want} when the server answers` : !me ? '' : down ? `Offline. Playing as ${me.name}` : `Online as ${me.name}`;
   const settings = fly => !on ? '' : `<p class="dim sm" id="netnote">${esc(note())}</p>${fly ? '' : '<button data-s="online">Online pilots</button>'}`;
 
   const WHY = { offline: 'The server is not answering. Try again later.', taken: 'Another pilot has that name.', bad_name: 'Use 3 to 16 letters, numbers or spaces.', closed: 'New pilots are not being taken on right now.', full: 'The register is full.', slow_down: 'Too many tries. Wait a while.', no_links: 'Links are not allowed.', bad_words: 'Try other words.', bad_message: 'Write up to 140 characters.', not_taking: 'That pilot is not taking messages from you.', await_reply: 'Wait for them to answer first.', fly_first: 'Make your first jump before sending messages.', muted: 'The game’s owner has stopped your messages.', no_pilot: 'That pilot has gone.', bad_code: 'That code is wrong or has expired.', signed_out: 'You have been signed out. Join again.' };
   const why = e => WHY[e] || 'That did not work. Try again.';
   const SHEETS = {
+    name: () => `<h2>Name your pilot</h2><p>${refused ? esc(refused) : 'Every pilot flying the Reach goes by a name. What is yours?'}</p><input class="tx" id="code" maxlength="16" placeholder="Pilot name" aria-label="Pilot name" autocomplete="off"><p class="dim sm">Your name, flight record, first docks and whether you are flying now are shown to other pilots and on the public <a href="stats.html" class="mint">statistics page</a>. Don’t use your real name.</p><div class="two"><button data-s="suggest">Suggest one</button><button class="go" data-s="named">${then ? 'Start flying' : 'Use this name'}</button></div><button data-s="netredeemask">I have a link code</button>`,
     msgs: () => `<h2>Messages</h2><div id="threads" style="max-height:46vh;overflow-y:auto">${threads()}</div><p class="dim sm">Messages last 30 days. Don’t share personal details: the game’s owner can read them.</p><button data-s="inbox" id="inbox">${inboxText()}</button><button class="go" data-s="close">Done</button>`,
     chat: () => `<h2>${esc(chatWith)}</h2><div id="chatlog" style="max-height:38vh;overflow-y:auto;display:grid;gap:10px;user-select:text;-webkit-user-select:text">${log()}</div><input class="tx" id="code" maxlength="140" placeholder="Message" aria-label="Message to ${esc(chatWith)}" autocomplete="off"><div class="two"><button data-s="msgs">Back</button><button class="go" data-s="send">Send</button></div><button data-s="blockask">Block or report</button>`,
     blockask: () => `<h2>Block ${esc(chatWith)}?</h2><p>Neither of you will be able to message the other. Reporting also shows their messages to the game’s owner.</p><div class="two"><button data-s="block">Block</button><button data-s="blockreport">Block and report</button></div><button class="go" data-s="chat">Go back</button>`,
-    online: () => me ? `<h2>Online pilots</h2><p>You fly as <b>${esc(me.name)}</b></p><p class="dim sm">Other pilots can see your name, credits, kills, ship, last system and first docks. Your name and flight record are also on the public <a href="stats.html" class="mint">statistics page</a>.</p><button data-s="msgs">Messages</button><button data-s="netlink">Link another device</button><button data-s="netleaveask">Leave</button><button class="go" data-s="close">Done</button>`
-      : `<h2>Online pilots</h2><p>Pick a pilot name to appear on the leaderboard. Your game stays on this device.</p><p class="dim sm">Everyone who joins can see your name, credits, kills, ship and last system. Your name, first docks and flight record are also on a public statistics page. Don’t use your real name.</p><input class="tx" id="code" maxlength="16" placeholder="Pilot name" aria-label="Pilot name" autocomplete="off"><div class="two"><button data-s="close">Not now</button><button class="go" data-s="netjoin">Join</button></div><button data-s="netredeemask">I have a link code</button>`,
-    netredeem: () => `<h2>Link this device</h2><p class="dim">On your other device, open Settings, Online pilots, Link another device. This does not move your saved game.</p><input class="tx" id="code" maxlength="12" placeholder="Code, like ABCD-2345" aria-label="Link code" autocomplete="off" autocapitalize="characters"><div class="two"><button data-s="online">Back</button><button class="go" data-s="netredeem">Link</button></div>`,
+    online: () => me ? `<h2>Online pilots</h2><p>You fly as <b>${esc(me.name)}</b></p><p class="dim sm">Other pilots can see your name, credits, kills, ship, last system and first docks. Your name, flight record and whether you are flying now are also on the public <a href="stats.html" class="mint">statistics page</a>.</p><button data-s="msgs">Messages</button><button data-s="netlink">Link another device</button><button data-s="netleaveask">Leave</button><button class="go" data-s="close">Done</button>`
+      : `<h2>Online pilots</h2><p>Pick a pilot name to appear on the leaderboard. Your game stays on this device.</p><p class="dim sm">Everyone who joins can see your name, credits, kills, ship and last system. Your name, first docks, flight record and whether you are flying now are also on a public statistics page. Don’t use your real name.</p><input class="tx" id="code" maxlength="16" placeholder="Pilot name" aria-label="Pilot name" autocomplete="off"><div class="two"><button data-s="close">Not now</button><button class="go" data-s="netjoin">Join</button></div><button data-s="netredeemask">I have a link code</button>`,
+    netredeem: () => `<h2>Link this device</h2><p class="dim">On your other device, open Settings, Online pilots, Link another device. This does not move your saved game.</p><input class="tx" id="code" maxlength="12" placeholder="Code, like ABCD-2345" aria-label="Link code" autocomplete="off" autocapitalize="characters"><div class="two"><button data-s="netback">Back</button><button class="go" data-s="netredeem">Link</button></div>`,
     netcode: d => `<h2>Link another device</h2><p>Enter this code there within ${+d.minutes} minutes. It works once.</p><p style="font-size:32px;letter-spacing:.08em;text-align:center"><b>${esc(d.code)}</b></p><button class="go" data-s="close">Done</button>`,
     netleave: () => `<h2>Leave the leaderboard?</h2><p>This deletes your online pilot and frees the name. Your game is not touched.</p><div class="two"><button data-s="netleave">Leave</button><button class="go" data-s="online">Stay</button></div>`
   };
@@ -186,9 +215,19 @@ const Net = (() => {
     done(r, UI.sheet === kind);
   }
   const typed = () => document.getElementById('code').value.trim();
-  const signedIn = (r, here) => { keep({ token: String(r.token), name: String(r.name) }); board = mail = null; boardAt = sentAt = -1e9; Q = { out: [], open: null, held: null }; keepQ(); report(); look(); claim(); if (here) { closeSheet(); drawDock(); } toast(`Welcome aboard, ${me.name}`); Snd.ok(); };
+  const signedIn = (r, here) => { keep({ token: String(r.token), name: String(r.name) }); want = null; refused = ''; put(WANT, null); put(LEFT, null); board = mail = null; setUnread(0); boardAt = sentAt = -1e9; Q = { out: [], open: null, held: null }; keepQ(); if (here) onward(); else if (mode === 'dock') paint(); report(); look(); claim(); /* onward may start the game, so there is something to report */ toast(`Welcome aboard, ${me.name}`); Snd.ok(); };
   const block = report => { const w = chatWith; ask('blockask', '/v1/messages/block', { name: w, on: true, report }, () => { mail = null; toast(report ? `${w} is blocked and reported.` : `${w} is blocked.`); sheet('msgs'); loadMail(); }); };
   const actions = {
+    suggest() { const p = L => L[Math.floor(Math.random() * L.length)]; document.getElementById('code').value = (p(N1) + p(N2) + p(N3)).slice(0, 16); Snd.tick(); },
+    named() {
+      const name = typed().replace(/\s+/g, ' '); if (busy) return; if (me) return onward(); if (name.length < 3) { toast(WHY.bad_name); return Snd.no(); } busy = true;
+      call('POST', '/v1/join', { name }, 5000).then(r => {
+        busy = false; if (me) return; if (!r.error) return signedIn(r, UI.sheet === 'name'); if (UI.sheet !== 'name') return;
+        if (r.error === 'taken' || r.error === 'bad_name') { toast(why(r.error)); return Snd.no(); }
+        want = name; refused = ''; put(WANT, name); onward(); toast(`Welcome aboard, ${name}. You will join the other pilots when the server answers.`, 4500); settleT = setTimeout(settle, 60000); // play on without the server
+      });
+    },
+    netback() { sheet(nameless() ? 'name' : 'online'); },
     msgs() { sheet('msgs'); loadMail(); }, chat(w) { if (w) chatWith = w; sheet('chat'); paintMail(); if (mail) markRead(); loadMail(); }, blockask() { sheet('blockask'); },
     block() { block(false); }, blockreport() { block(true); },
     unblock(w) { ask('msgs', '/v1/messages/block', { name: w, on: false }, () => { toast(`${w} is unblocked.`); loadMail(); }); },
@@ -198,7 +237,7 @@ const Net = (() => {
     netjoin() { const name = typed(); if (name.length < 3) { toast(WHY.bad_name); return Snd.no(); } ask('online', '/v1/join', { name }, signedIn); },
     netredeem() { ask('netredeem', '/v1/redeem', { code: typed() }, signedIn); },
     netlink() { ask('online', '/v1/link', null, (r, here) => { if (here) sheet('netcode', r); }); },
-    netleave() { ask('netleave', '/v1/leave', null, (r, here) => { keep(null); board = mail = pending = null; Q = { out: [], open: null, held: Q.held }; keepQ(); if (here) { closeSheet(); drawDock(); } toast('You have left the leaderboard.'); }); }
+    netleave() { ask('netleave', '/v1/leave', null, (r, here) => { keep(null); put(LEFT, 'left'); setUnread(0); board = mail = pending = null; Q = { out: [], open: null, held: Q.held }; keepQ(); if (here) { closeSheet(); drawDock(); } toast('You have left the leaderboard.'); }); }
   };
-  return { on, report, pilots, invite, later, docked, launched, claim, version, update, upgrade, resuming, trade, look, mood, found, pm(w) { actions.chat(w); }, msgs() { actions.msgs(); }, settings, sheets: on ? SHEETS : {}, actions: on ? actions : {} };
+  return { on, report, pilots, invite, hello, mailIcon, docked, launched, claim, version, update, upgrade, resuming, trade, look, mood, found, pm(w) { actions.chat(w); }, msgs() { actions.msgs(); }, settings, sheets: on ? SHEETS : {}, actions: on ? actions : {} };
 })();

@@ -5,7 +5,7 @@ export const SUM = ['kills', 'pirates', 'marks', 'hush', 'motes', 'police', 'tra
   'jumps', 'ly', 'secs', 'docks', 'manual', 'traps', 'scooped', 'relics',
   'bought', 'sold', 'spent', 'sales', 'profit', 'smuggled', 'earned', 'rewards', 'parcels', 'hauls', 'hauled', 'bounties', 'late', 'missed', 'jobcr', 'ships', 'shipcr', 'gear', 'gearcr'];
 export const BEST = ['longest', 'farthest', 'bestsale', 'bestjob', 'bestrun'];
-const ALL = new Set([...SUM, ...BEST]), MAX = 1e12, GAMES = 50, MIN = 6e4;
+const ALL = new Set([...SUM, ...BEST]), MAX = 1e12, GAMES = 50, MIN = 6e4, ONLINE = 10 * MIN, LISTED = 300; // a playing game checks in every 3 minutes
 
 /* { run, data } from a report, or null. Unknown counters are dropped, so a newer game can talk to an older server. */
 export function cleanTally(t) {
@@ -24,7 +24,7 @@ export function statistics({ db, now }) {
       jumps = jumps + excluded.jumps, trades = trades + excluded.trades, tonnes = tonnes + excluded.tonnes, finds = finds + excluded.finds`),
     good: db.prepare('INSERT INTO goods_total VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET bought = bought + excluded.bought, sold = sold + excluded.sold'),
     sys: db.prepare('INSERT INTO sys_total VALUES (?, 1, ?) ON CONFLICT DO UPDATE SET trades = trades + 1, tonnes = tonnes + excluded.tonnes'),
-    pilots: db.prepare(`SELECT p.id, p.name, s.credits, s.best_credits, s.best_kills, s.systems, s.jumps, s.ship, (SELECT count(*) FROM discoveries d WHERE d.pilot_id = p.id) finds FROM stats s JOIN pilots p ON p.id = s.pilot_id WHERE ${seen}`),
+    pilots: db.prepare(`SELECT p.id, p.name, p.last_seen, s.credits, s.best_credits, s.best_kills, s.systems, s.jumps, s.ship, (SELECT count(*) FROM discoveries d WHERE d.pilot_id = p.id) finds FROM stats s JOIN pilots p ON p.id = s.pilot_id WHERE ${seen}`),
     records: db.prepare(`SELECT r.pilot_id id, r.data FROM records r JOIN pilots p ON p.id = r.pilot_id WHERE ${seen}`),
     finds: db.prepare(`SELECT d.sys, d.pilot_id id FROM discoveries d JOIN pilots p ON p.id = d.pilot_id WHERE ${seen} ORDER BY d.at DESC, d.sys LIMIT 5000`),
     goods: db.prepare('SELECT good, bought, sold FROM goods_total ORDER BY good'),
@@ -49,7 +49,7 @@ export function statistics({ db, now }) {
   }
   const discovered = () => count({ finds: 1 });
 
-  /* Nothing here says where a pilot is, or when they last played. */
+  /* Says who is flying now, but not where any pilot is, or when the others last played. */
   function build() {
     const P = new Map(q.pilots.all().map(p => [p.id, { ...p, t: {} }])), total = {}, ships = {};
     for (const r of q.records.all()) { const p = P.get(r.id); if (p) join(p.t, JSON.parse(r.data), true); }
@@ -58,8 +58,8 @@ export function statistics({ db, now }) {
       p.t.kills = Math.max(p.t.kills || 0, p.best_kills); p.t.jumps = Math.max(p.t.jumps || 0, p.jumps); p.t.systems = p.systems; p.t.finds = p.finds; p.t.credits = p.best_credits;
       credits += p.credits; best = Math.max(best, p.best_credits); finds += p.finds; ships[p.ship] = (ships[p.ship] || 0) + 1; join(total, p.t, true);
     }
-    // The leaders in every column, so the page can rank by any of them.
-    const all = [...P.values()], keep = new Set();
+    // Everyone, or in a crowd the richest and the leaders in every column, so the page can rank by any of them.
+    const all = [...P.values()], keep = new Set([...all].sort((a, b) => b.best_credits - a.best_credits || a.id - b.id).slice(0, LISTED)), here = all.filter(p => now() - p.last_seen < ONLINE).sort((a, b) => a.name.localeCompare(b.name));
     for (const k of ['credits', 'kills', 'finds', 'systems', 'jumps', 'ly', 'profit', 'sales', 'sold', 'docks', 'manual', 'bounties', 'parcels', 'hauls', 'hits', 'secs', 'hush', 'rocks', 'scooped', 'smuggled', 'lost', ...BEST])
       all.filter(p => p.t[k]).sort((a, b) => b.t[k] - a.t[k] || a.id - b.id).slice(0, 10).forEach(p => keep.add(p));
     const F = q.finds.all(); let owners = new Map(), named = all.filter(p => keep.has(p)).sort((a, b) => b.t.credits - a.t.credits || a.id - b.id);
@@ -67,7 +67,7 @@ export function statistics({ db, now }) {
     for (const f of F) if (!owners.has(f.id)) { owners.set(f.id, named.length + extra.length); extra.push(P.get(f.id)?.name ?? ''); }
     for (const k of ['systems', 'credits', 'finds']) delete total[k];
     return {
-      at: now(), pilots: named.map(p => ({ name: p.name, ship: p.ship, t: p.t })), others: extra,
+      at: now(), online: { n: here.length, names: here.slice(0, 60).map(p => p.name) }, pilots: named.map(p => ({ name: p.name, ship: p.ship, t: p.t })), others: extra,
       total: { ...total, pilots: P.size, credits, best, finds, ...q.ports.get() }, ships,
       goods: q.goods.all().map(g => [g.good, g.bought, g.sold]), busy: q.busy.all().map(s => [s.sys, s.trades, s.tonnes]),
       finds: F.map(f => [f.sys, owners.get(f.id)]), days: q.days.all(day(now() - 30 * 864e5))

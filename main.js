@@ -3,7 +3,7 @@
 
 let mode = 'title', paused = false, G = null;
 /* If a browser has cached an older page without net.js, carry on offline. */
-const net = typeof Net === 'undefined' ? { report() {}, pilots: () => '', invite: () => '', later() {}, docked() {}, launched() {}, claim() {}, version: () => '', update() {}, upgrade() {}, resuming: () => false, trade() {}, look() {}, mood: () => '', found: () => '', pm() {}, msgs() {}, settings: () => '', sheets: {}, actions: {} } : Net;
+const net = typeof Net === 'undefined' ? { report() {}, pilots: () => '', invite: () => '', hello(next) { next(); }, mailIcon: () => '', docked() {}, launched() {}, claim() {}, version: () => '', update() {}, upgrade() {}, resuming: () => false, trade() {}, look() {}, mood: () => '', found: () => '', pm() {}, msgs() {}, settings: () => '', sheets: {}, actions: {} } : Net;
 const KEY = 'farhaul.save', KEYD = 'farhaul.dock';
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 let dockCopy = store.get(KEYD);
@@ -132,7 +132,8 @@ const stick = { on: false, id: null, x: 0, y: 0 };
   th.addEventListener('pointerdown', e => { try { th.setPointerCapture(e.pointerId); } catch (x) {} th.d = 1; set(e); }); th.addEventListener('pointermove', e => th.d && set(e)); for (const k of ['pointerup', 'pointercancel']) th.addEventListener(k, () => th.d = 0);
   const fb = $('fire'); fb.addEventListener('pointerdown', e => { Snd.init(); try { fb.setPointerCapture(e.pointerId); } catch (x) {} F.fire = true; }); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) fb.addEventListener(k, () => F.fire = false);
   for (const [id, c] of [['cru', 'cruise'], ['tar', 'target'], ['jmp', 'jump'], ['dok', 'dock'], ['mis', 'missile'], ['ecm', 'ecm']]) $(id).addEventListener('pointerdown', e => { e.preventDefault(); Snd.init(); if (!paused && mode === 'space') CMD[c](); });
-  $('pause').addEventListener('click', () => mode === 'space' && sheet('settings'));
+  $('pause').addEventListener('click', () => mode === 'space' && sheet('settings')); $('mail').addEventListener('click', () => mode === 'space' && !paused && net.msgs());
+  $('sheet').addEventListener('keydown', e => { if (e.key === 'Enter' && UI.sheet === 'name' && e.target.id === 'code') SH.named(); });
   addEventListener('contextmenu', e => { if (!e.target.closest('input')) e.preventDefault(); });
 }
 function setThr() { $('thr').firstElementChild.style.height = F.thr * 100 + '%'; }
@@ -243,7 +244,7 @@ addEventListener('pagehide', save);
 function boot(d) {
   const g = load(d && d.g ? JSON.stringify(d.g) : store.get(KEY)); titleScene(); resize();
   $('tb').innerHTML = (g ? `<button class="go" id="cont">Continue</button><p class="sm" style="margin:0">${SHIPS[g.ship].n} at ${esc(sysK(g.sys).name)}, ${cr(g.cr)}, ${RANKS[rankOf(g.kills)][1]}</p>` : '') + `<button ${g ? '' : 'class="go"'} id="new">${g ? 'New pilot' : 'Start flying'}</button>` + (net.version() ? `<p class="dim sm" id="ver" style="margin:0;text-align:center;grid-column:1/-1">Version ${net.version()}</p>` : '');
-  const go = n => { fg.remove(tShip); G = n; F.pos.set(0, 0, 0); hopKey = ''; resume(); save(); };
+  const go = n => net.hello(() => { fg.remove(tShip); G = n; F.pos.set(0, 0, 0); hopKey = ''; resume(); save(); });
   if (g) $('cont').onclick = () => go(g);
   {
     net.update(v => { const b = $('cont'); if (mode !== 'title' || !b) return; b.textContent = 'Update and continue'; b.onclick = () => { b.disabled = true; b.textContent = 'Updating…'; net.upgrade(v, () => go(g)); }; }, t => { const e = $('ver'); if (e) e.textContent = `Version ${net.version()}. ${t}`; });

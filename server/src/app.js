@@ -68,7 +68,7 @@ export function createApp({ db, origins, trustCf = false, maxPilots = 5000, bloc
         if (!prev || r.credits > prev.best_credits || r.kills > prev.best_kills) board = null; // so players see their own news at once
         q.report.run({ id: pilot.id, ...r, at }); q.seen.run(at, pilot.id); if (odd) q.flag.run(odd, at, pilot.id); st.reported(pilot, prev, r, cleanTally(body.tally));
       });
-      return { ok: true };
+      return { ok: true, unread: q.unread.get(pilot.id).n };
     } },
     'GET /v1/board': { auth: 1, run({ pilot }) {
       if (!board || now() - boardAt > 5000) { board = { top: q.top.all(), total: q.total.get().n }; boardAt = now(); }
@@ -98,6 +98,7 @@ export function createApp({ db, origins, trustCf = false, maxPilots = 5000, bloc
     if (r.auth) {
       const t = /^Bearer ([\w-]{43})$/.exec(req.headers.authorization || ''); need(t, 401, 'signed_out');
       pilot = q.auth.get(sha(t[1])); need(pilot && !pilot.revoked, 401, 'signed_out');
+      if (now() - pilot.last_seen > MIN) q.seen.run(now(), pilot.id);
     }
     return r.run({ ip, pilot, query: new URLSearchParams(search), body: r.body ? await readJson(req) : null });
   }

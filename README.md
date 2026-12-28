@@ -41,11 +41,11 @@ An internet connection is needed for the first load, because three.js and the Sa
 | `sound.js` | Synthesised sound and music |
 | `flight.js` | Flying, combat, docking and the cockpit display |
 | `station.js` | Station screens and the star chart |
-| `net.js` | The optional online leaderboard |
+| `net.js` | Pilot names, the leaderboard, shared prices and messages |
 | `main.js` | Saves, controls and the main loop |
 | `icons/`, `manifest.webmanifest` | Home-screen icon and web app settings |
 | `server/` | The leaderboard server. The game does not need it |
 
 ## Online
 
-On the live site you can pick a pilot name and appear on a shared leaderboard. It is optional. Copies of the game run from anywhere else play solo.
+On the live site the game asks for a pilot name before the first flight, and each pilot appears on a shared leaderboard and the public statistics page. If the server is out of reach you can still play, and the name is registered later. Leaving, under Settings, removes a pilot. Copies of the game run from anywhere else play solo.

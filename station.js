@@ -40,7 +40,7 @@ const TABS = [['home', 'Station'], ['market', 'Market'], ['work', 'Work'], ['cha
 function drawDock(keep = true) {
   if (mode !== 'dock') return;
   const s = here(), b = $('body'), y = b.scrollTop;
-  $('dhead').innerHTML = `<h2>${esc(s.name)}<small>${ECON[s.econ]}, tech ${s.tech}</small></h2><b>${cr(G.cr)}<small>Hold ${holdUsed()} / ${holdMax()} t</small></b>`;
+  $('dhead').innerHTML = `<h2>${esc(s.name)}<small>${ECON[s.econ]}, tech ${s.tech}</small></h2>${net.mailIcon()}<b>${cr(G.cr)}<small>Hold ${holdUsed()} / ${holdMax()} t</small></b>`;
   $('nav').innerHTML = TABS.map(([k, n]) => `<button data-a="tab" data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}</button>`).join('');
   $('dock').classList.toggle('ch', UI.tab === 'chart');
   $('view').hidden = !(UI.tab === 'home' || UI.tab === 'yard');
@@ -164,7 +164,7 @@ const ACT = {
     G.cr -= c; record('ships'); record('shipcr', Math.max(0, c)); G.ship = v; G.hull = ship().hull; G.fuel = ship().range; G.missiles = ship().miss; UI.yard = null; hopKey = ''; Snd.ok(); toast(`The ${S.n} is yours.`);
   },
   launch() { launch(); },
-  settings() { sheet('settings'); }, online() { sheet('online'); }, notnow() { net.later(); }, pm(v) { net.pm(v); }, msgs() { net.msgs(); }, help() { sheet('help'); },
+  settings() { sheet('settings'); }, online() { sheet('online'); }, pm(v) { net.pm(v); }, msgs() { net.msgs(); }, help() { sheet('help'); },
   dest() { setDest(CH.sel); Snd.ok(); if (mode === 'space') closeChart(); else { UI.tab = 'home'; toast(`Course set for ${sysK(CH.sel).name}.`); } },
   centre() { const s = here(); CH.x = s.x; CH.y = s.y; CH.sel = G.sys; }, chartclose() { closeChart(); }, zoom(v) { CH.z = clamp(CH.z * +v, 5, 60); }
 };

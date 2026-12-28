@@ -45,6 +45,7 @@ overview() {
 const { DatabaseSync } = require('node:sqlite'), fs = require('node:fs'), d = new DatabaseSync('/data/farhaul.db', { readOnly: true });
 const n = (q, ...a) => d.prepare(q).get(...a).n, day = Date.now() - 864e5, row = (k, v) => console.log(k + '\t' + v), dir = '/data/backups';
 row('Pilots', `${n('select count(*) n from pilots')} (${n('select count(*) n from pilots where last_seen > ?', day)} seen in 24 hours)`);
+row('Flying now', n('select count(*) n from pilots where last_seen > ?', Date.now() - 6e5));
 row('New pilots', d.prepare("select value from settings where key = 'joins'").get()?.value ?? 'open');
 row('Reported messages', n('select count(*) n from messages where reported_at is not null'));
 row('Flagged pilots', n('select count(*) n from pilots where flag is not null'));

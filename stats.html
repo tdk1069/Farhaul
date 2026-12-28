@@ -33,6 +33,7 @@ header{position:relative;height:min(860px,94svh);min-height:600px;border-bottom:
 .lead{position:absolute;inset:auto 0 0;padding:90px var(--pad) 26px;background:linear-gradient(#04100f00,#04100fe6 58%);pointer-events:none}
 h1{font-size:clamp(54px,11vw,132px);font-weight:600;font-stretch:75%;letter-spacing:-.025em;line-height:.86}
 .lead p{max-width:34em;margin-top:12px;color:#cfdcd4}
+#now{font-size:18px;color:var(--ink)}#now b{font-weight:600}.on-air{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px var(--mint);margin:0 8px 2px 2px}
 #zoom{position:absolute;right:var(--pad);top:calc(82px + env(safe-area-inset-top,0px));display:grid;gap:6px}#zoom button{width:44px;padding:0;font-size:20px;background:#0c2322c4}
 #key{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px;pointer-events:auto}
 #key button{display:flex;align-items:center;gap:8px;font-size:14px;background:#0c2322c4;padding:6px 12px}#key button[aria-pressed=true]{border-color:var(--mint)}#key i{width:10px;height:10px;border-radius:50%}
@@ -81,13 +82,13 @@ footer{padding:72px var(--pad) calc(40px + env(safe-area-inset-bottom,0px));colo
   <canvas id="map" role="img" aria-label="Map of every system first docked at by an online pilot"></canvas>
   <div class="top"><p id="live" role="status"><i></i><span>Contacting the server</span></p><a href="./">Play Farhaul</a></div>
   <div id="zoom"><button data-z="1.5" aria-label="Zoom in">+</button><button data-z=".667" aria-label="Zoom out">−</button></div>
-  <div class="lead"><h1>The Reach</h1><p id="intro">Every bright star was reached first by an online pilot.</p><div id="key"></div></div>
+  <div class="lead"><h1>The Reach</h1><p id="now" hidden></p><p id="intro">Every bright star was reached first by an online pilot.</p><div id="key"></div></div>
 </header>
 <main>
   <ul id="heads"></ul>
   <section><div class="head"><h2>Pilots</h2><label class="sm dim">Rank by <select id="by"></select></label></div>
     <div id="deck"><div><div id="holo"><canvas></canvas><p class="sm dim" id="hull"></p></div></div><div id="who"></div></div>
-    <div id="rank" class="rows" style="margin-top:36px"></div></section>
+    <div id="rank" class="rows" style="margin-top:36px"></div><button id="more" style="margin-top:14px" hidden></button></section>
   <section class="split"><div><div class="head"><h2>Combat</h2></div><div id="gauge"></div><div id="kills" class="rows"></div></div><div><div class="head"><h2>The fleet</h2></div><p class="dim" style="margin-bottom:14px">What pilots are flying now.</p><div id="fleet" class="rows"></div></div></section>
   <section><div class="head"><h2>Trade</h2></div><div class="split"><div><h3>Tonnes moved, by goods</h3><div id="goods" class="rows"></div></div><div><h3>Busiest stations</h3><div id="busy"></div><dl id="money"></dl></div></div></section>
   <section><div class="head"><h2>Records</h2></div><ul id="best"></ul></section>
@@ -95,9 +96,9 @@ footer{padding:72px var(--pad) calc(40px + env(safe-area-inset-bottom,0px));colo
   <section><div class="head"><h2>Last 30 days</h2></div><div id="days"></div></section>
   <section><div class="head"><h2>Newest discoveries</h2></div><div id="finds"></div></section>
 </main>
-<footer><p>Counts every pilot who has joined online. Figures come from players’ own games, and some were only recorded from version 11.2.0, so older totals can be higher than their parts. Days run on UTC. Leaving the leaderboard in the game removes a pilot and their record from this page.</p></footer>
+<footer><p>Counts every pilot who has joined online. Figures come from players’ own games, and some were only recorded from version 11.2.0, so older totals can be higher than their parts. “Flying now” means seen in the last 10 minutes. Days run on UTC. Leaving the leaderboard in the game removes a pilot and their record from this page.</p></footer>
 <div id="down" role="alert" hidden></div><div id="tip" hidden></div>
-<script src="world.js?v=11.2.1"></script>
-<script src="stats.js?v=11.2.1"></script>
+<script src="world.js?v=11.3.0"></script>
+<script src="stats.js?v=11.3.0"></script>
 </body>
 </html>

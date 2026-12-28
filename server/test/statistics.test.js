@@ -52,3 +52,12 @@ test('both pages load scripts of the same version', () => {
   const v = f => [...readFileSync(new URL('../../' + f, import.meta.url), 'utf8').matchAll(/<script src="\w+\.js\?v=([\d.]+)"/g)].map(m => m[1]), a = v('index.html'), b = v('stats.html');
   assert.deepEqual([a.length, b.length, new Set([...a, ...b]).size], [7, 2, 1]);
 });
+test('pilots seen lately are named as flying, and fall off after ten minutes', async t => {
+  const c = await crew(t, 'Zed', 'Ada', 'Bea'); for (const n of ['Zed', 'Ada', 'Bea']) await c.report(n, { jumps: 3 }); c.cli('hide', 'Bea');
+  let s = await c.stats(); assert.deepEqual(s.online, { n: 2, names: ['Ada', 'Zed'] }); c.clock.t += 8 * 6e4; await c.call('GET', '/v1/board', { token: c.T.Ada }); c.clock.t += 2 * 6e4;
+  s = await c.stats(); assert.deepEqual(s.online, { n: 1, names: ['Ada'] }); assert.equal(s.pilots.length, 2, 'everyone stays listed'); c.clock.t += 11 * 6e4; assert.deepEqual((await c.stats()).online, { n: 0, names: [] });
+});
+test('a report brings back the number of unread messages', async t => {
+  const c = await crew(t, 'Ada', 'Bea'); await c.report('Ada', { jumps: 3 }); assert.deepEqual((await c.report('Bea', { jumps: 3 })).b, { ok: true, unread: 0 });
+  assert.equal((await c.call('POST', '/v1/message', { token: c.T.Ada, body: { to: 'Bea', body: 'Hello there' } })).s, 200); assert.equal((await c.report('Bea', { jumps: 3 })).b.unread, 1);
+});
